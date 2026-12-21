@@ -84,8 +84,8 @@ export function loadTeamPaneLayoutSettings(input: {
 
 /** Refuse policies that the selected terminal adapter cannot implement. */
 export function assertTeamPaneLayoutSupported(policy: TeamPaneLayout, backend: string): void {
-  if ((policy.worker_tiling === "grid" || policy.worker_tiling === "adaptive") && backend !== "herdr") {
-    throw new Error(`Pane worker_tiling=${policy.worker_tiling} is unsupported by terminal backend ${backend}; use worker_tiling=linear or a Herdr Team.`);
+  if ((policy.worker_tiling === "grid" || policy.worker_tiling === "adaptive") && backend !== "rex") {
+    throw new Error(`Pane worker_tiling=${policy.worker_tiling} is unsupported by terminal backend ${backend}; use worker_tiling=linear or a Rex Team.`);
   }
   if (backend === "tmux" && Math.floor((1 - policy.leader_share) * 100) < 1) {
     throw new Error(`Pane leader_share=${policy.leader_share} leaves tmux no Worker pane; use leader_share <= 0.99.`);

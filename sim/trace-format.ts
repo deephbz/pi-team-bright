@@ -61,19 +61,19 @@ export type WorldStep =
   | { kind: "os.kill"; who: ActorRef; signal: "SIGTERM" | "SIGKILL" | "SIGHUP" }
   | { kind: "os.pidReuse"; dead: ActorRef; newcomer: Ref }
   | { kind: "os.reboot" }
-  | { kind: "herdr.agentState"; pane: Ref; state: "idle" | "working" | "blocked" | "done" | "unknown" }
-  | { kind: "herdr.restart" }
+  | { kind: "carrier.agentState"; pane: Ref; state: "idle" | "working" | "blocked" | "done" | "unknown" }
+  | { kind: "carrier.restart" }
   // Source faults. Each lasts until the matching `fault.clear`.
   | { kind: "fault.set"; fault: Fault }
   | { kind: "fault.clear"; source: Fault["source"] };
 
 /**
  * Environment fault modes. Scenario 1 (a Worker that never starts) is
- * `herdr.start` refused or timed out, or `pi.start` hang.
+ * `carrier.start` refused or timed out, or `pi.start` hang.
  */
 export type Fault =
-  | { source: "herdr"; mode: "unavailable" | "slow" | "partial_list"; delayMs?: number }
-  | { source: "herdr.start"; mode: "refused" | "invalid_params" | "timeout" }
+  | { source: "carrier"; mode: "unavailable" | "slow"; delayMs?: number }
+  | { source: "carrier.start"; mode: "refused" | "invalid_params" | "timeout" }
   | { source: "pi.start"; mode: "hang" | "exit_before_ready" }
   | { source: "generation"; mode: "unavailable" | "slow"; delayMs?: number }
   | { source: "journal"; mode: "commit_then_error" };

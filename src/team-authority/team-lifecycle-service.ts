@@ -142,9 +142,11 @@ export class TeamLifecycleService {
       await teamTerminal.killWindow(target.targetId);
       if (await teamTerminal.isWindowAlive(target.targetId)) throw new Error(`Cannot confirm shutdown of ${member.name}: ${teamTerminal.name} did not stop window ${target.targetId}. The Membership remains current; close the process manually and retry.`);
     } else {
-      await teamTerminal.kill(target.targetId);
-      const alive = await teamTerminal.isAlive(target.targetId);
-      if (alive) throw new Error(`Cannot confirm shutdown of ${member.name}: ${teamTerminal.name} did not stop pane ${target.targetId}. The Membership remains current; close the process manually and retry.`);
+      // A moved Worker runs in another target; stop that one, never just the closed record.
+      const targetId = await teamTerminal.resolveTarget?.(target.targetId, member.sessionFile) ?? target.targetId;
+      await teamTerminal.kill(targetId);
+      const alive = await teamTerminal.isAlive(targetId) || (await teamTerminal.resolveTarget?.(target.targetId, member.sessionFile) ?? null) !== null;
+      if (alive) throw new Error(`Cannot confirm shutdown of ${member.name}: ${teamTerminal.name} did not stop pane ${targetId}. The Membership remains current; close the process manually and retry.`);
     }
     if (observedGeneration) await runtime.deleteRuntimeStatus(teamName, member.name, observedGeneration);
     return "process_stopped";

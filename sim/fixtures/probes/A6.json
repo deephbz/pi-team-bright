@@ -1,33 +1,28 @@
 {
-  "assumption": "herdr agent start errors when the pane disappears.",
+  "assumption": "Rex refuses inspect and input for a closed block with exit status 3.",
   "verdict": "holds",
-  "command": "herdr pane close wCZ:p1; herdr agent start <probe-name> --kind pi --pane wCZ:p1 --timeout 1000",
+  "command": [
+    "rex split -b <block> --split=right --focus=false --json",
+    "rex block close <split>",
+    "rex block inspect <split> --json; rex send -b <split> -- true; rex send-key -b <split> enter"
+  ],
   "observed": {
     "environment": {
-      "date": "2026-10-12T15:40:30.372Z",
+      "date": "2026-12-14T13:55:35.430Z",
       "platform": "darwin",
       "arch": "arm64",
-      "node": "v25.6.0",
-      "pi": "0.83.0",
-      "base": "a992f086017b8924c5c448456573c16452ca655d",
-      "herdr": "herdr 0.9.3"
+      "node": "v24.22.1",
+      "pi": "1.9.0",
+      "rex": "1.0.1 api 31",
+      "base": "1fec2ad2d52051872c2b83294f2a6274081f0291"
     },
-    "paneId": "wCZ:p1",
-    "error": {
-      "exitCode": 1,
-      "response": {
-        "error": {
-          "code": "agent_pane_not_found",
-          "message": "agent target pane wCZ:p1 not found"
-        },
-        "id": "cli:agent:start"
-      }
-    },
-    "scope": "Start after confirmed close; this does not test disappearance during an in-flight start.",
-    "cleanup": {
-      "workspaceId": "wCZ",
-      "workspaceGone": true,
-      "ownedPanesClosed": true
+    "splitRc": 0,
+    "closeRc": 0,
+    "exitStatus": {
+      "inspect": 3,
+      "send": 3,
+      "sendKey": 3
     }
-  }
+  },
+  "scope": "Start after a confirmed close; this does not test a close during an in-flight start."
 }

@@ -78,19 +78,19 @@ export function validateWorldTrace(value: unknown): asserts value is WorldTrace 
       case "pi.shutdown": fields = ["who", "reason"]; valid = actor(s.who) && oneOf(s.reason, ["quit", "reload", "new", "resume", "fork"]); break;
       case "os.kill": fields = ["who", "signal"]; valid = actor(s.who) && oneOf(s.signal, ["SIGTERM", "SIGKILL", "SIGHUP"]); break;
       case "os.pidReuse": fields = ["dead", "newcomer"]; valid = actor(s.dead) && ref(s.newcomer); break;
-      case "os.reboot": case "herdr.restart": valid = true; break;
-      case "herdr.agentState": fields = ["pane", "state"]; valid = ref(s.pane) && oneOf(s.state, ["idle", "working", "blocked", "done", "unknown"]); break;
+      case "os.reboot": case "carrier.restart": valid = true; break;
+      case "carrier.agentState": fields = ["pane", "state"]; valid = ref(s.pane) && oneOf(s.state, ["idle", "working", "blocked", "done", "unknown"]); break;
       case "fault.set": {
         fields = ["fault"];
-        const modes: Record<string, string[]> = { herdr: ["unavailable", "slow", "partial_list"], "herdr.start": ["refused", "invalid_params", "timeout"],
+        const modes: Record<string, string[]> = { carrier: ["unavailable", "slow"], "carrier.start": ["refused", "invalid_params", "timeout"],
           "pi.start": ["hang", "exit_before_ready"], generation: ["unavailable", "slow"], journal: ["commit_then_error"] };
         valid = object(s.fault) && exact(s.fault, ["source", "mode", "delayMs"]) && typeof s.fault.source === "string"
           && Object.hasOwn(modes, s.fault.source) && oneOf(s.fault.mode, modes[s.fault.source])
-          && (s.fault.delayMs === undefined || (["herdr", "generation"].includes(s.fault.source) && s.fault.mode === "slow"
+          && (s.fault.delayMs === undefined || (["carrier", "generation"].includes(s.fault.source) && s.fault.mode === "slow"
             && typeof s.fault.delayMs === "number" && Number.isFinite(s.fault.delayMs) && s.fault.delayMs >= 0));
         break;
       }
-      case "fault.clear": fields = ["source"]; valid = oneOf(s.source, ["herdr", "herdr.start", "pi.start", "generation", "journal"]); break;
+      case "fault.clear": fields = ["source"]; valid = oneOf(s.source, ["carrier", "carrier.start", "pi.start", "generation", "journal"]); break;
     }
     if (!valid || !exact(s, ["kind", ...fields])) return fail(`step ${index} (${String(s.kind)}${s.tool ? ` ${s.tool}` : ""})`);
   }

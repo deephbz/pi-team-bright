@@ -16,22 +16,22 @@ import type { WorldTrace } from "./trace-format";
 const trace: WorldTrace = {
   version: 1, id: "synthetic-pid-reuse", source: "synthetic", assumptions: ["A1", "A2", "A7"], setup: { ptbVersion: "baseline", teams: [] },
   steps: [
-    { at: 0, step: { kind: "herdr.agentState", pane: "pane-worker", state: "working" } },
+    { at: 0, step: { kind: "carrier.agentState", pane: "pane-worker", state: "working" } },
     { at: 5, step: { kind: "os.kill", who: { team: "team", actor: "w1" }, signal: "SIGKILL" } },
     { at: 5, step: { kind: "os.pidReuse", dead: { team: "team", actor: "w1" }, newcomer: "unrelated" } },
-    { at: 10, step: { kind: "herdr.restart" } },
+    { at: 10, step: { kind: "carrier.restart" } },
     { at: 20, step: { kind: "human.closePane", pane: "pane-worker" } },
   ],
 };
 
 function prepare(world: SimWorld): void {
   world.createActor("lead");
-  world.herdr.spawn("pane-worker");
-  world.herdr.onStart = undefined;
-  world.herdr.start("pane-worker", "team/w1");
+  world.carrier.spawn("pane-worker");
+  world.carrier.onStart = undefined;
+  world.carrier.start("pane-worker", "team/w1");
   world.enter("lead", () => {
-    hostEnv().clock.setTimeout(() => world.record({ kind: "test.sample", value: JSON.parse(JSON.stringify(world.herdr.list())) }), 5);
-    hostEnv().clock.setTimeout(() => world.record({ kind: "test.sample", value: JSON.parse(JSON.stringify(world.herdr.list())) }), 5);
+    hostEnv().clock.setTimeout(() => world.record({ kind: "test.sample", value: JSON.parse(JSON.stringify(world.carrier.list())) }), 5);
+    hostEnv().clock.setTimeout(() => world.record({ kind: "test.sample", value: JSON.parse(JSON.stringify(world.carrier.list())) }), 5);
   });
 }
 

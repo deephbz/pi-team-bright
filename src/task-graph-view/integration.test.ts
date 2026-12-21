@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GraphTaskController } from "../task-authority/graph-control";
-import type { TaskGraphPaneHost } from "./herdr-pane";
+import type { TaskGraphPaneHost } from "./pane";
 import { TaskGraphPaneService, type TaskGraphControlReadSource } from "./integration";
 
 const directories: string[] = [];
@@ -50,18 +50,8 @@ describe("Task graph pane authority refresh", () => {
       watchPath: vi.fn(() => authorityPath),
     };
     const host = new Host();
-    const prior = {
-      HERDR_ENV: process.env.HERDR_ENV,
-      HERDR_PANE_ID: process.env.HERDR_PANE_ID,
-      HERDR_TAB_ID: process.env.HERDR_TAB_ID,
-      HERDR_WORKSPACE_ID: process.env.HERDR_WORKSPACE_ID,
-    };
-    Object.assign(process.env, {
-      HERDR_ENV: "1",
-      HERDR_PANE_ID: "origin",
-      HERDR_TAB_ID: "tab",
-      HERDR_WORKSPACE_ID: "workspace",
-    });
+    const prior = { REX_BLOCK: process.env.REX_BLOCK };
+    Object.assign(process.env, { REX_BLOCK: "origin" });
     const service = new TaskGraphPaneService({ graphControlSource: graphSource, host: host as never });
     try {
       await service.toggle({ teamName: "team", actor: "team-lead", cwd: root, limitText: "25" });
@@ -89,18 +79,8 @@ describe("Task graph pane authority refresh", () => {
       watchPath: vi.fn(() => authorityPath),
     };
     const host = new Host();
-    const prior = {
-      HERDR_ENV: process.env.HERDR_ENV,
-      HERDR_PANE_ID: process.env.HERDR_PANE_ID,
-      HERDR_TAB_ID: process.env.HERDR_TAB_ID,
-      HERDR_WORKSPACE_ID: process.env.HERDR_WORKSPACE_ID,
-    };
-    Object.assign(process.env, {
-      HERDR_ENV: "1",
-      HERDR_PANE_ID: "origin",
-      HERDR_TAB_ID: "tab",
-      HERDR_WORKSPACE_ID: "workspace",
-    });
+    const prior = { REX_BLOCK: process.env.REX_BLOCK };
+    Object.assign(process.env, { REX_BLOCK: "origin" });
     const service = new TaskGraphPaneService({ graphControlSource: graphSource, host: host as never });
     try {
       await expect(service.toggle({ teamName: "team", actor: "team-lead", cwd: root })).rejects.toThrow("Graph unavailable");

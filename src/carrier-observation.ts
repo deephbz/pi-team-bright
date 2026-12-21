@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import { readProcessGeneration, readProcessGenerations } from "./env/async-process-generation";
-import { herdrPiSessionPath } from "./adapters/herdr-session";
-import { herdrCarrierName } from "./adapters/herdr-adapter";
+import { observationSourceFor } from "./carrier-sources";
 import { hostEnv, type TimerHandle, type GenerationProbe } from "./env/host-env";
 import { memberTerminalTarget } from "./utils/terminal-target";
 import type { Member, TeamConfig, TerminalTarget } from "./team-authority/contracts";
@@ -18,15 +17,6 @@ export interface CarrierAttention {
   reason: "legacy_unverified";
   nextActionHint: "ask_human";
   message: string;
-}
-
-/** Herdr completion ends a turn, not the Worker process or its Task. */
-export function herdrAgentActivity(status: unknown): CarrierView["activity"] {
-  switch (status) {
-    case "working": case "idle": case "blocked": return status;
-    case "done": return "idle";
-    default: return "unknown";
-  }
 }
 
 const LEGACY_MODEL_CAUTION = "Unknown generation evidence never authorizes an automatic spawn, replacement, or gone claim.";
@@ -107,21 +97,6 @@ export function deriveCarrierView(member: Member, status: AgentRuntimeStatus | n
       ...(exact?.lastStop ? [{ source: "session_shutdown", fact: exact.lastStop.piReason, observedAt: exact.lastStop.observedAt }] : [])] };
 }
 
-/** One in-flight bounded read per source. Invalid or partial responses never prove absence. */
-export async function herdrList(source: "agent" | "pane"): Promise<Record<string, unknown>[] | undefined> {
-  const result = await hostEnv().exec.run("herdr", [source, "list"], { timeoutMs: 2000 });
-  if (result.kind !== "exited") throw new Error(`herdr_${source}_${result.kind}`);
-  if (result.status !== 0) throw new Error(`herdr_${source}_exit:${result.status}`);
-  try {
-    const envelope = JSON.parse(result.stdout);
-    if (envelope.error) throw new Error(`herdr_${source}_error:${envelope.error.code ?? "unavailable"}`);
-    const data = envelope.result ?? envelope;
-    const rows = data[source === "agent" ? "agents" : "panes"];
-    if (!Array.isArray(rows) || data.partial === true || !rows.every(row => row && typeof row === "object" && typeof row.pane_id === "string")) throw new Error(`herdr_${source}_partial_or_malformed`);
-    return rows;
-  } catch (error) { throw error instanceof SyntaxError ? new Error(`herdr_${source}_malformed_json`) : error; }
-}
-
 /** Ephemeral projection. It owns observations, never Membership or Task transitions. */
 export const CARRIER_SAMPLE_TTL_MS = 6000;
 export const LAUNCH_STALL_MS = 15000;
@@ -135,11 +110,15 @@ export function launchIsOutstanding(member: Member, status: AgentRuntimeStatus |
   return !current || current.membershipId !== member.membershipId
     || (current.pid === prior.pid && current.osBirthToken === prior.osBirthToken && current.bootId === prior.bootId);
 }
-export function launchIsStalled(member: Member, status: AgentRuntimeStatus | null, agents: readonly Record<string, unknown>[] | undefined, now = hostEnv().clock.now()): boolean {
+/** agentTargets: targets where the carrier sees any Pi agent; undefined when unavailable. */
+export function launchIsStalled(member: Member, status: AgentRuntimeStatus | null, agentTargets: ReadonlySet<string> | undefined, now = hostEnv().clock.now()): boolean {
   const paneId = member.terminalTarget?.targetId ?? member.tmuxPaneId;
   return !!(launchIsOutstanding(member, status) && member.launch && ["started", "unknown"].includes(member.launch.state) && now - member.launch.requestedAt >= LAUNCH_STALL_MS
-    && paneId && agents && !agents.some(row => row.pane_id === paneId));
+    && paneId && agentTargets && !agentTargets.has(paneId));
 }
+/** Evidence of the carrier halves is named by backend: `<backend>_agents`, `<backend>_panes`. */
+const isCarrierEvidence = (source: string) => source.endsWith("_agents") || source.endsWith("_panes");
+const carrierEvidence = (view: Pick<CarrierView, "terminalTarget">, half: "agents" | "panes") => `${view.terminalTarget?.backend ?? "carrier"}_${half}`;
 type SourceSample<T> = { value?: T; observedAt: number; fact?: string };
 
 /** Coordinates isolate independent carrier histories. Legacy pane-only events stay unscoped. */
@@ -156,7 +135,7 @@ export class CarrierObserver {
   private expire(): void {
     const now = hostEnv().clock.now();
     for (const view of this.projection.values()) {
-      for (const [source, field] of [["process_generation", "process"], ["herdr_agents", "activity"], ["herdr_panes", "terminal"]] as const) {
+      for (const [source, field] of [["process_generation", "process"], [carrierEvidence(view, "agents"), "activity"], [carrierEvidence(view, "panes"), "terminal"]] as const) {
         const evidence = view.evidence.find(item => item.source === source);
         if (evidence && now >= (evidence.expiresAt ?? evidence.observedAt + CARRIER_SAMPLE_TTL_MS)) {
           view[field] = "unknown";
@@ -216,7 +195,9 @@ export class CarrierObserver {
     const pids = [...statuses.values()].flatMap(status => status?.pid ? [status.pid] : []);
     const priorViews = new Map([...this.views].map(([key, value]) => [key, structuredClone(value)]));
     const generationRead = this.sample("process_generation", () => readProcessGenerations(pids));
-    const herdrReads = config.terminalBackend === "herdr" ? Promise.all([this.sample("herdr_agents", () => herdrList("agent")), this.sample("herdr_panes", () => herdrList("pane"))]) : Promise.resolve([undefined, undefined] as const);
+    const source = observationSourceFor(config.terminalBackend);
+    const refs = members.flatMap(m => { const targetId = m.terminalTarget?.targetId ?? m.tmuxPaneId; return targetId ? [{ worker: m.name, targetId, sessionFile: m.sessionFile }] : []; });
+    const carrierRead = source ? this.sample(`${source.backend}_carrier`, () => source.observe(this.teamName, refs)) : Promise.resolve(undefined);
     const generationSample = await generationRead;
     const generations = generationSample.value ?? new Map<number, GenerationProbe>();
     if (this.stopped) return;
@@ -228,22 +209,25 @@ export class CarrierObserver {
       const prior = priorViews.get(view.membership);
       if (prior) {
         view.terminal = prior.terminal; view.activity = prior.activity;
-        view.evidence.push(...prior.evidence.filter(item => item.source.startsWith("herdr_")));
+        view.evidence.push(...prior.evidence.filter(item => isCarrierEvidence(item.source)));
       }
       this.projection.set(view.membership, view);
     }
-    const [agentSample, paneSample] = await herdrReads;
-    const agents = agentSample?.value;
-    const panes = paneSample?.value;
+    const carrierSample = await carrierRead;
+    const sample = carrierSample?.value;
+    const agents = sample?.agents;
+    const panes = sample?.terminals;
+    const agentsKey = `${source?.backend}_agents`, panesKey = `${source?.backend}_panes`;
     const now = hostEnv().clock.now();
     if (this.stopped) return;
-    if (agents) this.lastGood.set("herdr_agents", agentSample!.observedAt);
-    if (panes) this.lastGood.set("herdr_panes", paneSample!.observedAt);
-    const unavailable = config.terminalBackend === "herdr" && (!agents || !panes);
+    if (agents) this.lastGood.set(agentsKey, carrierSample!.observedAt);
+    if (panes) this.lastGood.set(panesKey, carrierSample!.observedAt);
+    const unavailable = !!source && (!agents || !panes);
     if (unavailable && !this.outage && this.journal) {
-      const text = "Herdr observation unavailable. Process verification continues. Wait for reconnect before placement or recovery.";
+      const name = source!.backend === "rex" ? "Rex" : source!.backend;
+      const text = `${name} observation unavailable. Process verification continues. Wait for reconnect before placement or recovery.`;
       this.notify(text);
-      await appendTeamEvent(this.teamName, { type: "alert", alertId: `herdr-observation:${hostEnv().random.uuid()}`, from: "team-lead", to: "team-lead", kind: "attention", text }).catch(() => undefined);
+      await appendTeamEvent(this.teamName, { type: "alert", alertId: `${source!.backend}-observation:${hostEnv().random.uuid()}`, from: "team-lead", to: "team-lead", kind: "attention", text }).catch(() => undefined);
     }
     this.outage = unavailable;
     try { this.publication.read(); } catch { /* Source projection does not depend on journal availability. */ }
@@ -254,11 +238,11 @@ export class CarrierObserver {
       const view = deriveCarrierView(member, status, generationSample.observedAt, probe ?? { kind: "unknown", reason: "runtime_missing" });
       if (probe && probe.kind !== "unknown") this.lastGood.set(`generation:${view.membership}`, generationSample.observedAt);
       view.evidence[0].lastGoodAt = this.lastGood.get(`generation:${view.membership}`);
-      if (panes && view.paneId) view.terminal = panes.some(row => row.pane_id === view.paneId) ? "present" : "absent";
-      const agent = agents?.find(row => row.name === herdrCarrierName(this.teamName, member.name) && row.pane_id === view.paneId && herdrPiSessionPath(row.agent_session) === member.sessionFile);
-      if (agent) view.activity = herdrAgentActivity(agent.agent_status);
-      view.evidence.push({ source: "herdr_panes", fact: paneSample?.fact ?? (panes ? view.terminal : "pane_list_unavailable"), observedAt: paneSample?.observedAt ?? now, lastGoodAt: this.lastGood.get("herdr_panes") }, { source: "herdr_agents", fact: agentSample?.fact ?? (agent ? `agent_status=${String(agent.agent_status)}` : agents ? "agent_not_found" : "agent_list_unavailable"), observedAt: agentSample?.observedAt ?? now, lastGoodAt: this.lastGood.get("herdr_agents") });
-      for (const item of view.evidence) if (item.source === "process_generation" || item.source.startsWith("herdr_")) item.expiresAt = item.observedAt + CARRIER_SAMPLE_TTL_MS;
+      if (panes && view.paneId) view.terminal = panes.has(view.paneId) ? "present" : "absent";
+      const agent = view.paneId ? agents?.get(view.paneId) : undefined;
+      if (agent) view.activity = agent.activity;
+      if (source) view.evidence.push({ source: panesKey, fact: carrierSample?.fact ?? (panes ? view.terminal : sample?.terminalsFact ?? "pane_list_unavailable"), observedAt: carrierSample?.observedAt ?? now, lastGoodAt: this.lastGood.get(panesKey) }, { source: agentsKey, fact: carrierSample?.fact ?? (agent ? agent.fact : agents ? "agent_not_found" : sample?.agentsFact ?? "agent_list_unavailable"), observedAt: carrierSample?.observedAt ?? now, lastGoodAt: this.lastGood.get(agentsKey) });
+      for (const item of view.evidence) if (item.source === "process_generation" || isCarrierEvidence(item.source)) item.expiresAt = item.observedAt + CARRIER_SAMPLE_TTL_MS;
       this.projection.set(view.membership, view);
       this.expire();
       let accepted = true;
@@ -273,7 +257,7 @@ export class CarrierObserver {
         await this.publish(view, "process", "stopping", status, "reload_hung");
         view.evidence.push({ source: "session_shutdown", fact: "reload_hung", observedAt: now });
       }
-      if (launchIsStalled(member, status, agents, now)) {
+      if (launchIsStalled(member, status, sample?.agentTargets, now)) {
         await this.publish(view, "launch", view.launch, status, "launch_stalled");
       }
       const attempt = this.publication.taskCursor(member.name);
@@ -344,7 +328,7 @@ class CarrierPublication {
       }
       const quiet = field === "activity" || (field === "terminal" && to !== "absent");
       const suspectedHumanStop = !quiet && !status?.stopRequested && (!!view.lastStop?.suspectedHumanStop || view.terminal === "absent");
-      const source = field === "terminal" ? "herdr_panes" : field === "blocked" || field === "activity" ? "herdr_agents" : field === "process" ? "process_generation" : field === "launch" ? "launch" : "membership";
+      const source = field === "terminal" ? carrierEvidence(view, "panes") : field === "blocked" || field === "activity" ? carrierEvidence(view, "agents") : field === "process" ? "process_generation" : field === "launch" ? "launch" : "membership";
       const evidence = view.evidence.find(item => item.source === source);
       const cause = field === "process" && view.lastStop && to === "stopping"
         ? { source: "session_shutdown", fact: view.lastStop.piReason }

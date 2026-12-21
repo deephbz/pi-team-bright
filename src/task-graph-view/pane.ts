@@ -1,26 +1,26 @@
 import { hostEnv } from "../env/host-env";
 import fs from "node:fs";
-import { HerdrRequestError, readHerdrReply } from "../utils/herdr-reply";
 import os from "node:os";
 import path from "node:path";
-import { execCommand, shellQuote } from "../utils/terminal-adapter";
+import { shellQuote } from "../utils/terminal-adapter";
 import { parseTaskGraphLimit, parseTaskGraphViewSource, type TaskGraphRecentLimit, type TaskGraphViewSource } from "./source";
 
-export interface HerdrPaneCoordinate {
+/** A pane's carrier location: Rex block, window and session. */
+export interface PaneCoordinate {
   paneId: string;
   tabId: string;
   workspaceId: string;
 }
 
 export interface TaskGraphPaneHost {
-  getPane(paneId: string): HerdrPaneCoordinate | undefined;
+  getPane(paneId: string): PaneCoordinate | undefined;
   splitRight(originPaneId: string, cwd: string): string;
   run(paneId: string, command: string): void;
   rename(paneId: string, label: string): void;
   close(paneId: string): void;
 }
 
-/** A caller proves an exact pane ID; Herdr resolves its live location at use time. */
+/** A caller proves an exact pane ID; the carrier resolves its live location at use time. */
 export interface TaskGraphPaneOrigin {
   paneId: string;
   cwd: string;
@@ -33,22 +33,22 @@ export interface TaskGraphPaneToggleResult {
 
 interface OwnedPane {
   paneId: string;
-  originLocation: HerdrPaneCoordinate;
+  originLocation: PaneCoordinate;
   directory: string;
   sourcePath: string;
 }
 
-function sameLocation(left: HerdrPaneCoordinate, right: HerdrPaneCoordinate): boolean {
+function sameLocation(left: PaneCoordinate, right: PaneCoordinate): boolean {
   return left.tabId === right.tabId && left.workspaceId === right.workspaceId;
 }
 
-function validateOrigin(origin: TaskGraphPaneOrigin, host: TaskGraphPaneHost): HerdrPaneCoordinate {
+function validateOrigin(origin: TaskGraphPaneOrigin, host: TaskGraphPaneHost): PaneCoordinate {
   if (!origin.paneId || !path.isAbsolute(origin.cwd)) {
-    throw new Error("Task graph pane requires an exact Herdr pane and absolute working directory.");
+    throw new Error("Task graph pane requires an exact carrier pane and absolute working directory.");
   }
   const current = host.getPane(origin.paneId);
   if (!current || current.paneId !== origin.paneId || !current.tabId || !current.workspaceId) {
-    throw new Error("The originating Herdr pane no longer identifies one exact live location.");
+    throw new Error("The originating carrier pane no longer identifies one exact live location.");
   }
   return current;
 }
@@ -103,7 +103,7 @@ export class TaskGraphPaneController {
       paneId = this.host.splitRight(input.origin.paneId, input.origin.cwd);
       const pane = this.host.getPane(paneId);
       if (!pane || pane.paneId !== paneId || !sameLocation(pane, originLocation)) {
-        throw new Error("The new Task graph pane did not stay in the originating Herdr tab and workspace.");
+        throw new Error("The new Task graph pane did not stay in the originating tab and workspace.");
       }
       // The pane inherits the operator's cwd, which can be outside this package.
       // Pin ts-node to this package's config instead of its cwd-based discovery.
@@ -170,71 +170,4 @@ export class TaskGraphPaneController {
       this.owned = undefined;
     }
   }
-}
-
-function paneFrom(value: unknown, expectedPaneId: string): HerdrPaneCoordinate {
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Herdr response has no pane record.");
-  const pane = value as Record<string, unknown>;
-  if (pane.pane_id !== expectedPaneId || typeof pane.tab_id !== "string" || typeof pane.workspace_id !== "string") {
-    throw new Error(`Herdr response did not prove exact pane ${expectedPaneId}.`);
-  }
-  return { paneId: expectedPaneId, tabId: pane.tab_id, workspaceId: pane.workspace_id };
-}
-
-/** Thin installed-CLI port. Every target is explicit and every split is no-focus. */
-export class HerdrCliTaskGraphPaneHost implements TaskGraphPaneHost {
-  constructor(
-    private readonly binary = hostEnv().process.env.HERDR_BIN_PATH || "herdr",
-    private readonly execute = execCommand,
-  ) {}
-
-  private invoke(args: string[]): Record<string, unknown> {
-    return readHerdrReply(this.execute(this.binary, args));
-  }
-
-  getPane(paneId: string): HerdrPaneCoordinate | undefined {
-    try {
-      const result = this.invoke(["pane", "get", paneId]);
-      return paneFrom(result.pane, paneId);
-    } catch (error) {
-      if (error instanceof HerdrRequestError && error.code === "pane_not_found") return undefined;
-      throw error;
-    }
-  }
-
-  splitRight(originPaneId: string, cwd: string): string {
-    const result = this.invoke([
-      "pane", "split", "--pane", originPaneId,
-      "--direction", "right", "--ratio", "0.65",
-      "--cwd", cwd, "--no-focus",
-    ]);
-    const pane = result.pane;
-    if (!pane || typeof pane !== "object" || Array.isArray(pane) || typeof (pane as Record<string, unknown>).pane_id !== "string") {
-      throw new Error("Herdr split did not return pane.pane_id.");
-    }
-    return (pane as Record<string, unknown>).pane_id as string;
-  }
-
-  run(paneId: string, command: string): void {
-    // Herdr pane run is a fire-and-forget command and returns no JSON envelope.
-    const response = this.execute(this.binary, ["pane", "run", paneId, command]);
-    if (response.status !== 0) {
-      throw new Error(`Herdr command failed with status ${response.status}: ${response.stderr || "unknown error"}`);
-    }
-  }
-
-  rename(paneId: string, label: string): void {
-    this.invoke(["pane", "rename", paneId, label]);
-  }
-
-  close(paneId: string): void {
-    this.invoke(["pane", "close", paneId]);
-  }
-}
-
-export function taskGraphPaneOriginFromEnvironment(cwd: string): TaskGraphPaneOrigin {
-  if (hostEnv().process.env.HERDR_ENV !== "1") throw new Error("Task graph side panes require HERDR_ENV=1.");
-  const paneId = hostEnv().process.env.HERDR_PANE_ID?.trim();
-  if (!paneId) throw new Error("Task graph side panes require an exact HERDR_PANE_ID coordinate.");
-  return { paneId, cwd: path.resolve(cwd) };
 }

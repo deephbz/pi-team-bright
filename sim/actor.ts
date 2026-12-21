@@ -30,7 +30,7 @@ export class SimActor {
     const process = world.processes.actor(id)!;
     this.generation = Object.freeze({ pid: process.pid, bootId: process.bootId, osBirthToken: process.osBirthToken });
     this.session = createSimSession(env, world.workspace.home, resumeFile);
-    const pane = world.herdr.panes.get(env.process.env.HERDR_PANE_ID!);
+    const pane = world.carrier.panes.get(env.process.env.REX_BLOCK!);
     if (pane) pane.sessionFile = this.session.getSessionFile();
     world.evidence.push(assumptionEvidence("A5", "Pi branch keeps raw entries after compaction"));
     const who = actorRef(id);

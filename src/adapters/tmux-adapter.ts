@@ -44,18 +44,18 @@ export class TmuxAdapter implements SynchronousTerminalAdapter {
 
   spawn(options: SpawnOptions): string {
     if (!options.panePlacement) throw new Error("tmux Worker spawn requires exact Team pane placement.");
-    // A tmux server can inherit Herdr identity from the shell that created it.
-    // Worker panes are tmux carriers, so clear foreign pane identity before Pi
+    // A tmux server can inherit Rex identity from the shell that created it.
+    // Worker panes are tmux carriers, so clear foreign block identity before Pi
     // performs terminal-backend admission.
     const baseCommand = options.argv ? shellCommand(options) : options.command!;
-    const command = `env -u HERDR_ENV -u HERDR_PANE_ID -u HERDR_TAB_ID -u HERDR_WORKSPACE_ID ${baseCommand}`;
+    const command = `env -u REX_BLOCK -u REX_SERVER ${baseCommand}`;
     const legacyEnvArgs = options.argv ? [] : Object.entries(options.env)
       .filter(([k]) => k.startsWith("PI_"))
       .map(([k, v]) => `${k}=${v}`);
     const { leaderPaneId, workerPaneIds } = options.panePlacement;
     const paneLayout = options.panePlacement.paneLayout ?? DEFAULT_TEAM_PANE_LAYOUT;
     if (paneLayout.worker_tiling === "grid") {
-      throw new Error("Pane worker_tiling=grid is unsupported by terminal backend tmux; use worker_tiling=linear or a Herdr Team.");
+      throw new Error("Pane worker_tiling=grid is unsupported by terminal backend tmux; use worker_tiling=linear or a Rex Team.");
     }
     const workerPaneId = workerPaneIds.at(-1);
     const targetPaneId = workerPaneId ?? leaderPaneId;

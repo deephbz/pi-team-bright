@@ -15,7 +15,7 @@ import type { HistoryEntry } from "./history";
  * snapshots; a match is an event witness, not an observed call. No match is a
  * violation. This is bounded reachability with one step per durable commit.
  *
- * Effect conformance: every `herdr agent start` must follow a snapshot whose
+ * Effect conformance: every Pi start (`rex send-key -b <block> enter`) must follow a snapshot whose
  * active Membership records that pane as its target with a requested launch.
  */
 
@@ -78,12 +78,11 @@ export function checkMembershipConformance(history: readonly HistoryEntry[], car
   const result: Conformance = { timelines: new Map(), violations: [], snapshots: 0, changes: 0, starts: 0 };
   let latest: Member[] = [];
   for (const entry of history) {
-    if (entry.kind === "exec.call" && entry.args[0] === "agent" && entry.args[1] === "start") {
+    if (entry.kind === "exec.call" && entry.args[3] === "send-key" && entry.args.includes("enter")) {
       result.starts++;
-      const flag = entry.args.indexOf("--pane");
-      const pane = flag >= 0 ? entry.args[flag + 1] : entry.args[2];
+      const pane = entry.args[entry.args.indexOf("-b") + 1];
       const owner = latest.find(m => m.isActive !== false && m.terminalTarget?.targetId === pane && m.launch?.state === "requested");
-      if (!owner) result.violations.push({ kind: "unauthorized_start", sequence: entry.sequence, detail: `agent start on ${pane} without a requested launch that targets it` });
+      if (!owner) result.violations.push({ kind: "unauthorized_start", sequence: entry.sequence, detail: `Pi start on ${pane} without a requested launch that targets it` });
       continue;
     }
     if (entry.kind !== "durable.team" || !entry.record) continue;

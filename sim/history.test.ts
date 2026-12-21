@@ -25,7 +25,7 @@ it.each([neverStarts, deadPi])("records observable oracle inputs for $id", async
   }
   const execs = history.filter(event => event.kind === "exec.call");
   expect(execs.some(event => event.command === "bd")).toBe(false);
-  expect(execs.some(event => event.command === "herdr")).toBe(true);
+  expect(execs.some(event => path.basename(event.command) === "rex")).toBe(true);
   for (const call of execs) expect(history.some(event => event.kind === "exec.result" && event.callId === call.callId)).toBe(true);
   const bound = history.find(event => event.kind === "journal.append" && event.event.type === "worker" && event.event.raw.phase === "session_bound");
   if (fixture.id === neverStarts.id) expect(bound).toBeUndefined();
@@ -68,8 +68,8 @@ it("observes automatic team-update branch stamps through the real Pi boundary", 
 it("keeps human pane closure distinct from PTB closure and preserves immutable birth evidence", async () => {
   const world = new SimWorld(4);
   try {
-    const pane = world.withOrigin({ kind: "human", input: 0 }, () => world.herdr.spawn("human-pane"));
-    world.withOrigin({ kind: "human", input: 1 }, () => world.herdr.close(pane.id));
+    const pane = world.withOrigin({ kind: "human", input: 0 }, () => world.carrier.spawn("human-pane"));
+    world.withOrigin({ kind: "human", input: 1 }, () => world.carrier.close(pane.id));
     const birth = world.history.find(event => event.kind === "process.birth")!;
     expect(birth.kind === "process.birth" && birth.process.generation.pid).toBe(pane.shellPid);
     expect(world.history.find(event => event.kind === "pane.close")?.origin).toEqual({ kind: "human", input: 1 });

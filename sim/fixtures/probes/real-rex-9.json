@@ -1,0 +1,22 @@
+{
+  "item": 9,
+  "expected": {
+    "carrier": "a Rex read against an unreachable server exits non-zero with a distinct status, without reaching the shared server"
+  },
+  "verdict": "holds",
+  "command": "rex -S unix://<SANDBOX>/no-server.sock --autostart=false whoami --json",
+  "observed": {
+    "environment": {
+      "date": "2026-12-14T13:55:35.430Z",
+      "platform": "darwin",
+      "arch": "arm64",
+      "node": "v24.22.1",
+      "pi": "1.9.0",
+      "rex": "1.0.1 api 31",
+      "base": "1fec2ad2d52051872c2b83294f2a6274081f0291"
+    },
+    "exitStatus": 4,
+    "stderr": "Error: no Rex server is running at <SANDBOX>/no-server.sock, and autostart is disabled"
+  },
+  "scope": "Carrier level only. The observer outage attention of the Herdr-era run is covered by carrier-observer tests, not by this probe."
+}

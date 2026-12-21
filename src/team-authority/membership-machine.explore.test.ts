@@ -12,8 +12,8 @@ import {
  * the parsed next state agree.
  */
 
-const T1: TerminalTarget = { backend: "herdr", kind: "pane", targetId: "p1" };
-const T2: TerminalTarget = { backend: "herdr", kind: "pane", targetId: "p2" };
+const T1: TerminalTarget = { backend: "rex", kind: "pane", targetId: "p1" };
+const T2: TerminalTarget = { backend: "rex", kind: "pane", targetId: "p2" };
 const MAX_LAUNCHES = 3;
 const base = (): Member => ({ membershipId: "m1", agentId: "w@t", name: "w", agentType: "teammate", joinedAt: 0, cwd: "/", subscriptions: [], isActive: true });
 

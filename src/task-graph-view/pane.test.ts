@@ -2,12 +2,13 @@ import fs from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TaskCard } from "../task-authority/task-domain";
 import { taskVersionRef } from "../task-authority/task-version-ref";
-import { HerdrCliTaskGraphPaneHost, TaskGraphPaneController, taskGraphPaneOriginFromEnvironment, type HerdrPaneCoordinate, type TaskGraphPaneHost, type TaskGraphPaneOrigin } from "./herdr-pane";
+import { TaskGraphPaneController, type PaneCoordinate, type TaskGraphPaneHost, type TaskGraphPaneOrigin } from "./pane";
+import { rexTaskGraphPaneOrigin } from "./rex-pane";
 import { projectTaskGraphViewSource } from "./source";
 
 class Host implements TaskGraphPaneHost {
   readonly calls: Array<{ name: string; args: unknown[] }> = [];
-  readonly panes = new Map<string, HerdrPaneCoordinate>();
+  readonly panes = new Map<string, PaneCoordinate>();
   failRun = false;
 
   getPane(paneId: string) { this.calls.push({ name: "get", args: [paneId] }); return this.panes.get(paneId); }
@@ -43,33 +44,7 @@ function setup() {
 
 afterEach(() => vi.unstubAllEnvs());
 
-describe("Task graph Herdr pane lifecycle", () => {
-  it("accepts only the structured missing-pane code from stderr as absence", () => {
-    const execute = vi.fn(() => ({ stdout: "", stderr: JSON.stringify({ error: { code: "pane_not_found", message: "pane gone" } }), status: 1 }));
-    const host = new HerdrCliTaskGraphPaneHost("herdr-test", execute);
-    expect(host.getPane("pane-graph")).toBeUndefined();
-    execute.mockReturnValue({ stdout: "", stderr: JSON.stringify({ error: { code: "permission_denied", message: "pane_not_found in diagnostic text" } }), status: 1 });
-    expect(() => host.getPane("pane-graph")).toThrow("permission_denied");
-    execute.mockReturnValue({ stdout: "not-json", stderr: JSON.stringify({ error: { code: "pane_not_found" } }), status: 1 });
-    expect(() => host.getPane("pane-graph")).toThrow("malformed JSON");
-  });
-
-  it("accepts Herdr pane run's successful empty stdout", () => {
-    const execute = vi.fn(() => ({ stdout: "", stderr: "", status: 0 }));
-    const host = new HerdrCliTaskGraphPaneHost("herdr-test", execute);
-    expect(() => host.run("pane-graph", "node graph.js")).not.toThrow();
-    expect(execute).toHaveBeenCalledWith("herdr-test", ["pane", "run", "pane-graph", "node graph.js"]);
-  });
-
-  it("reports a failed Herdr pane run without parsing an envelope", () => {
-    const host = new HerdrCliTaskGraphPaneHost("herdr-test", () => ({
-      stdout: "",
-      stderr: "run refused",
-      status: 1,
-    }));
-    expect(() => host.run("pane-graph", "node graph.js")).toThrow(/run refused/);
-  });
-
+describe("Task graph pane lifecycle", () => {
   it("opens in the exact origin with no-focus and toggles only the owned pane closed", () => {
     const { host, origin, controller } = setup();
     expect(controller.toggle({ origin, source: graph(), limit: 50 })).toEqual({ kind: "opened", paneId: "pane-graph" });
@@ -83,11 +58,8 @@ describe("Task graph Herdr pane lifecycle", () => {
   });
 
   it("resolves a moved exact origin pane's live tab and workspace instead of inherited coordinates", () => {
-    vi.stubEnv("HERDR_ENV", "1");
-    vi.stubEnv("HERDR_PANE_ID", "pane-origin");
-    vi.stubEnv("HERDR_TAB_ID", "tab-stale");
-    vi.stubEnv("HERDR_WORKSPACE_ID", "workspace-stale");
-    const origin = taskGraphPaneOriginFromEnvironment("/repo");
+    vi.stubEnv("REX_BLOCK", "pane-origin");
+    const origin = rexTaskGraphPaneOrigin("/repo");
     const host = new Host();
     host.panes.set(origin.paneId, { paneId: origin.paneId, tabId: "tab-live", workspaceId: "workspace-live" });
     const controller = new TaskGraphPaneController(host, "/package/src/cli/task-graph-pane.ts", "/runtime/node");

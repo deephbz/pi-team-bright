@@ -55,11 +55,11 @@ afterEach(() => {
 describe("Team terminal backend binding", () => {
   it("persists one backend and a backend-qualified lead target", async () => {
     const teamName = name("create");
-    const config = await createBoundTeam(teamName, "herdr", "w4:p6");
+    const config = await createBoundTeam(teamName, "rex", "w4:p6");
 
-    expect(config.terminalBackend).toBe("herdr");
+    expect(config.terminalBackend).toBe("rex");
     expect(config.members.find(member => member.name === "team-lead")?.terminalTarget).toEqual({
-      backend: "herdr",
+      backend: "rex",
       kind: "pane",
       targetId: "w4:p6",
     });
@@ -67,7 +67,7 @@ describe("Team terminal backend binding", () => {
 
   it("rejects a current Member target owned by another backend", async () => {
     const teamName = name("mismatch");
-    await createBoundTeam(teamName, "herdr");
+    await createBoundTeam(teamName, "rex");
 
     await expect(teams.addMember(teamName, {
       membershipId: teams.newMembershipId(),
@@ -79,30 +79,29 @@ describe("Team terminal backend binding", () => {
       terminalTarget: terminalTarget("tmux", "pane", "%9"),
       cwd: process.cwd(),
       subscriptions: [],
-    })).rejects.toThrow(/does not match.*herdr/i);
+    })).rejects.toThrow(/does not match.*rex/i);
   });
 
   it("resolves persisted lifecycle operations by backend ID without redetection", async () => {
-    const persisted = adapter("herdr");
+    const persisted = adapter("rex");
     setAdapter(persisted);
-    const config = { name: "bound", terminalBackend: "herdr", members: [] } as any;
+    const config = { name: "bound", terminalBackend: "rex", members: [] } as any;
     expect(await terminalForTeam(config)).toBe(persisted);
     expect(persisted.detect).not.toHaveBeenCalled();
   });
 
   it("refuses spawning or resume from a different current backend", async () => {
     setAdapter(adapter("tmux"));
-    vi.stubEnv("HERDR_ENV", "");
-    vi.stubEnv("HERDR_PANE_ID", "");
-    vi.stubEnv("HERDR_TAB_ID", "");
-    const config = { name: "bound", terminalBackend: "herdr", members: [] } as any;
-    await expect(currentTerminalForTeam(config)).rejects.toThrow(/Herdr launch requires a direct pane-local Team carrier/i);
+    vi.stubEnv("REX_SERVER", "");
+    vi.stubEnv("REX_BLOCK", "");
+    const config = { name: "bound", terminalBackend: "rex", members: [] } as any;
+    await expect(currentTerminalForTeam(config)).rejects.toThrow(/Rex launch requires a direct block-local Team carrier/i);
   });
 
   it("refuses launch from a nested carrier even when its backend identity matches", async () => {
-    setAdapter(adapter("herdr", "w4:p9", false));
-    const config = { name: "bound", terminalBackend: "herdr", members: [] } as any;
-    await expect(currentTerminalForTeam(config)).rejects.toThrow(/Herdr launch requires a direct pane-local Team carrier/i);
+    setAdapter(adapter("rex", "w4:p9", false));
+    const config = { name: "bound", terminalBackend: "rex", members: [] } as any;
+    await expect(currentTerminalForTeam(config)).rejects.toThrow(/Rex launch requires a direct block-local Team carrier/i);
   });
 
   it("refuses ambient lifecycle dispatch for terminal-bound legacy Teams", async () => {
@@ -116,8 +115,8 @@ describe("Team terminal backend binding", () => {
   });
 
   it("refuses a window target on a pane-only backend", async () => {
-    const teamName = name("window-on-herdr");
-    await createBoundTeam(teamName, "herdr");
+    const teamName = name("window-on-rex");
+    await createBoundTeam(teamName, "rex");
     await expect(teams.addMember(teamName, {
       membershipId: teams.newMembershipId(),
       pendingLaunchId: teams.newLaunchId(),
@@ -125,18 +124,18 @@ describe("Team terminal backend binding", () => {
       name: "worker",
       agentType: "teammate",
       joinedAt: Date.now(),
-      terminalTarget: terminalTarget("herdr", "window", "w4:window"),
+      terminalTarget: terminalTarget("rex", "window", "w4:window"),
       cwd: process.cwd(),
       subscriptions: [],
     })).resolves.toBeUndefined();
-    expect(() => assertTargetSupportedByTerminal(adapter("herdr"), terminalTarget("herdr", "window", "w4:window")))
+    expect(() => assertTargetSupportedByTerminal(adapter("rex"), terminalTarget("rex", "window", "w4:window")))
       .toThrow(/doesn't support windows/i);
   });
 
-  it("refuses a resumed Herdr Session running through a nested carrier without rebinding it", async () => {
+  it("refuses a resumed Rex Session running through a nested carrier without rebinding it", async () => {
     vi.useFakeTimers();
-    const herdr = adapter("herdr", "w4:p9", false);
-    setAdapter(herdr);
+    const rex = adapter("rex", "w4:p9", false);
+    setAdapter(rex);
     vi.stubEnv("TMUX", "/tmp/tmux/default,1,0");
     vi.stubEnv("TMUX_PANE", "%nested");
     vi.stubEnv("PI_TEAM_NAME", "");
@@ -144,7 +143,7 @@ describe("Team terminal backend binding", () => {
     vi.stubEnv("PI_AGENT_LAUNCH_ID", "");
 
     const teamName = name("resume");
-    await createBoundTeam(teamName, "herdr");
+    await createBoundTeam(teamName, "rex");
     const sessionFile = `/tmp/${teamName}-worker.jsonl`;
     await teams.addMember(teamName, {
       membershipId: teams.newMembershipId(),
@@ -152,7 +151,7 @@ describe("Team terminal backend binding", () => {
       name: "worker",
       agentType: "teammate",
       joinedAt: Date.now(),
-      terminalTarget: terminalTarget("herdr", "pane", "w4:p-old"),
+      terminalTarget: terminalTarget("rex", "pane", "w4:p-old"),
       sessionFile,
       cwd: process.cwd(),
       subscriptions: [],
@@ -178,10 +177,10 @@ describe("Team terminal backend binding", () => {
 
     await handlers.get("session_start")?.({}, ctx);
     const worker = (await teams.readConfig(teamName)).members.find(member => member.name === "worker");
-    expect(worker?.terminalTarget).toEqual({ backend: "herdr", kind: "pane", targetId: "w4:p-old" });
+    expect(worker?.terminalTarget).toEqual({ backend: "rex", kind: "pane", targetId: "w4:p-old" });
     expect(await runtime.readRuntimeStatus(teamName, "worker")).toBeNull();
     expect(notified).toContainEqual([
-      `Team ${teamName} is bound to terminal backend herdr, but this Pi process is inside a nested terminal carrier. Refusing to bind worker: a Team worker must be directly carried by its bound backend. Relaunch it directly from herdr.`,
+      `Team ${teamName} is bound to terminal backend rex, but this Pi process is inside a nested terminal carrier. Refusing to bind worker: a Team worker must be directly carried by its bound backend. Relaunch it directly from rex.`,
       "error",
     ]);
     expect(shutdown).not.toHaveBeenCalled();
@@ -195,10 +194,10 @@ describe("Team terminal backend binding", () => {
     vi.stubEnv("TMUX_PANE", "%7");
 
     const teamName = name("foreign-launch");
-    await createBoundTeam(teamName, "herdr");
-    // The Membership already belongs to a live worker in the Team's own Herdr
+    await createBoundTeam(teamName, "rex");
+    // The Membership already belongs to a live worker in the Team's own Rex
     // pane; the refused process is a second launch of the same name in tmux.
-    const herdrSession = `/tmp/${teamName}-herdr-worker.jsonl`;
+    const rexSession = `/tmp/${teamName}-rex-worker.jsonl`;
     const sessionFile = `/tmp/${teamName}-tmux-intruder.jsonl`;
     const membershipId = teams.newMembershipId();
     await teams.addMember(teamName, {
@@ -207,8 +206,8 @@ describe("Team terminal backend binding", () => {
       name: "visual-1",
       agentType: "teammate",
       joinedAt: Date.now(),
-      terminalTarget: terminalTarget("herdr", "pane", "w4:pQ"),
-      sessionFile: herdrSession,
+      terminalTarget: terminalTarget("rex", "pane", "w4:pQ"),
+      sessionFile: rexSession,
       cwd: process.cwd(),
       subscriptions: [],
     });
@@ -235,16 +234,16 @@ describe("Team terminal backend binding", () => {
 
     await expect(handlers.get("session_start")?.({}, ctx)).resolves.toBeUndefined();
 
-    // The Membership keeps the Session and Herdr surface its real process owns,
+    // The Membership keeps the Session and Rex surface its real process owns,
     // so the intruder can neither hijack the binding nor aim a later
     // worker_stop at its own tmux pane.
     const refused = (await teams.readConfig(teamName)).members.find(member => member.membershipId === membershipId);
-    expect(refused?.terminalTarget).toEqual({ backend: "herdr", kind: "pane", targetId: "w4:pQ" });
-    expect(refused?.sessionFile).toBe(herdrSession);
+    expect(refused?.terminalTarget).toEqual({ backend: "rex", kind: "pane", targetId: "w4:pQ" });
+    expect(refused?.sessionFile).toBe(rexSession);
     expect(await runtime.readRuntimeStatus(teamName, "visual-1")).toBeNull();
 
     // The refusal is loud and the process does not survive as an idle pane.
-    expect(notified).toContainEqual([expect.stringMatching(/bound to terminal backend herdr.*running in tmux/is), "error"]);
+    expect(notified).toContainEqual([expect.stringMatching(/bound to terminal backend rex.*running in tmux/is), "error"]);
     expect(shutdown).toHaveBeenCalledTimes(1);
   });
 
@@ -255,7 +254,7 @@ describe("Team terminal backend binding", () => {
     vi.stubEnv("PI_AGENT_NAME", "");
 
     const teamName = name("foreign-resume");
-    const config = await createBoundTeam(teamName, "herdr", "w4:pN");
+    const config = await createBoundTeam(teamName, "rex", "w4:pN");
     const leadSession = config.leadSessionId;
 
     const handlers = new Map<string, (event: unknown, ctx: any) => Promise<void>>();
@@ -279,10 +278,10 @@ describe("Team terminal backend binding", () => {
     await handlers.get("session_start")?.({}, ctx);
 
     const lead = (await teams.readConfig(teamName)).members.find(member => member.name === "team-lead");
-    expect(lead?.terminalTarget).toEqual({ backend: "herdr", kind: "pane", targetId: "w4:pN" });
+    expect(lead?.terminalTarget).toEqual({ backend: "rex", kind: "pane", targetId: "w4:pN" });
     expect(await runtime.readRuntimeStatus(teamName, "team-lead")).toBeNull();
     expect(notified).toContainEqual([
-      `Team ${teamName} is bound to terminal backend herdr, but this Pi process is running in tmux. Refusing to bind team-lead: one Team epoch owns terminal surfaces in exactly one backend. Relaunch this process from herdr, or create a separate Team from this terminal.`,
+      `Team ${teamName} is bound to terminal backend rex, but this Pi process is running in tmux. Refusing to bind team-lead: one Team epoch owns terminal surfaces in exactly one backend. Relaunch this process from rex, or create a separate Team from this terminal.`,
       "error",
     ]);
     expect(shutdown).not.toHaveBeenCalled();

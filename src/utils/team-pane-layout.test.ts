@@ -33,7 +33,7 @@ describe("Team pane layout policy", () => {
     settings(path.join(agentDir, "settings.json"), { leader_share: 0.8, worker_tiling: "linear" });
 
     const loaded = loadTeamPaneLayoutSettings({ cwd: directory, projectTrusted: true, agentDir });
-    expect(resolveTeamPaneLayout({ ...loaded, backend: "herdr" })).toEqual({ leader_share: 0.7, worker_tiling: "grid" });
+    expect(resolveTeamPaneLayout({ ...loaded, backend: "rex" })).toEqual({ leader_share: 0.7, worker_tiling: "grid" });
     expect(resolveTeamPaneLayout({ explicit: { leader_share: 0.9, worker_tiling: "linear" }, ...loaded, backend: "tmux" }))
       .toEqual({ leader_share: 0.9, worker_tiling: "linear" });
     expect(resolveTeamPaneLayout({ global: loaded.global, backend: "tmux" }))
@@ -55,11 +55,11 @@ describe("Team pane layout policy", () => {
   it("preserves adaptive geometry options and validates positive limits", () => {
     expect(resolveTeamPaneLayout({
       explicit: { leader_share: 0.6, worker_tiling: "adaptive", columns_per_row: 2, worker_limit: 3 },
-      backend: "herdr",
+      backend: "rex",
     })).toEqual({ leader_share: 0.6, worker_tiling: "adaptive", columns_per_row: 2, worker_limit: 3 });
-    expect(() => resolveTeamPaneLayout({ explicit: { leader_share: 0.6, worker_tiling: "adaptive", columns_per_row: 0 }, backend: "herdr" }))
+    expect(() => resolveTeamPaneLayout({ explicit: { leader_share: 0.6, worker_tiling: "adaptive", columns_per_row: 0 }, backend: "rex" }))
       .toThrow(/Invalid pane_layout/);
-    expect(() => resolveTeamPaneLayout({ explicit: { leader_share: 0.6, worker_tiling: "adaptive", worker_limit: 0 }, backend: "herdr" }))
+    expect(() => resolveTeamPaneLayout({ explicit: { leader_share: 0.6, worker_tiling: "adaptive", worker_limit: 0 }, backend: "rex" }))
       .toThrow(/Invalid pane_layout/);
     expect(() => resolveTeamPaneLayout({ explicit: { leader_share: 0.6, worker_tiling: "adaptive" }, backend: "tmux" }))
       .toThrow(/unsupported.*tmux/i);
@@ -76,7 +76,7 @@ describe("Team pane layout policy", () => {
       .toThrow(/unsupported.*tmux/i);
     expect(() => resolveTeamPaneLayout({ explicit: { leader_share: 0.995, worker_tiling: "linear" }, backend: "tmux" }))
       .toThrow(/no Worker pane.*0.99/i);
-    expect(() => resolveTeamPaneLayout({ explicit: { leader_share: 0.6, worker_tiling: "diagonal" }, backend: "herdr" }))
+    expect(() => resolveTeamPaneLayout({ explicit: { leader_share: 0.6, worker_tiling: "diagonal" }, backend: "rex" }))
       .toThrow(/Invalid pane_layout/);
   });
 });

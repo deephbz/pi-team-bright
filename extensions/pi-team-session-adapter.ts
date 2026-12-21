@@ -243,7 +243,7 @@ async function openCommandPalette(ctx: any, initialSettingsScope?: PtbSettingsSc
     },
     teamName: owner.teamName ?? undefined,
     role: owner.role,
-    graphAvailable: terminal?.name === "herdr",
+    graphAvailable: terminal?.name === "rex",
     projectTrusted: projectTrust(ctx) === true,
     initialSettingsScope,
   });
@@ -346,7 +346,7 @@ const runGraph = async (args: string, ctx: any) => {
       });
       if (!owner.isCurrent()) return;
       present(result.kind === "opened"
-        ? "Task graph pane opened in this Herdr tab. Run /pi-team-graph again to close it."
+        ? "Task graph pane opened in this tab. Run /pi-team-graph again to close it."
         : "Task graph pane closed.");
     } catch (error) {
       if (!owner.isCurrent()) return;
@@ -401,7 +401,7 @@ const runStatus = async (ctx: any) => {
         const declineKey = JSON.stringify([owner.teamName, owner.membershipId, sessionFile]);
         const candidates = views.filter(isLegacyAdoptionCandidate);
         if (candidates.length && !declinedAdoptionSessions.has(declineKey) && ctx.hasUI !== false && ctx.ui?.confirm) {
-          const accepted = await ctx.ui.confirm("Adopt legacy Worker generations?", `Verify and record OS birth tokens for these Workers? Each requires an exact matching Herdr Session.\n${candidates.map(view => `${view.worker}: pane ${view.paneId ?? "unknown"}`).join("\n")}`);
+          const accepted = await ctx.ui.confirm("Adopt legacy Worker generations?", `Verify and record OS birth tokens for these Workers? Each requires its exact Session proven in its Rex block.\n${candidates.map(view => `${view.worker}: pane ${view.paneId ?? "unknown"}`).join("\n")}`);
           if (!owner.isCurrent()) return;
           if (!accepted) declinedAdoptionSessions.add(declineKey);
           else for (const view of candidates) {

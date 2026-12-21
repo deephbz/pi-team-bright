@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { HISTORY_VERSION, type HistoryEntry, type HistoryFact, type HistoryOrigin, type JournalFact, type JsonObject } from "../history";
 import { e1ExitReachesCarrierView, e2EventReachesBranch, e3LaunchCompletesOrReportsUnknown, e4BlockedAttentionOncePerEpoch, e5ReceiptWithinBound } from "./liveness";
 import { p10JournalMatchesWorldTruth, p1SingleAdmittedGeneration, p2GoneMatchesWorldTruth, p3LiveIsFresh, p4ActMatchesWorldTruth, p5ClosesCited, p6OneOutstandingReservation, p7PublicationNeverWritesTasks, p8CoverageLedger, p9NoDuplicatePage } from "./safety";
-import { s1PidReuseWitness, s2OverlappingEnsureWitness, s3CrashBeforeRecordWitness, s4HerdrLossInLaunchWitness, s5CompactionAfterUpdateWitness, s6SuspectedHumanStopWitness } from "./witnesses";
+import { s1PidReuseWitness, s2OverlappingEnsureWitness, s3CrashBeforeRecordWitness, s4CarrierLossInLaunchWitness, s5CompactionAfterUpdateWitness, s6SuspectedHumanStopWitness } from "./witnesses";
 import wirePage from "./fixtures/p8-wire-page.json";
 
 // Each monitor has one history that passes and one that violates or witnesses.
@@ -93,7 +93,7 @@ describe("P5 pane closes are cited", () => {
   const close: Step = [10, { kind: "pane.close", pane: { paneId: "p1", shellPid: 10 } }, ptb("x")];
   const roster = (targets: Record<string, string>): Step => [
     0,
-    { kind: "durable.team", team, path: "config.json", record: { members: Object.entries(targets).map(([name, targetId]) => ({ name, membershipId: `m-${name}`, isActive: true, terminalTarget: { backend: "herdr", kind: "pane", targetId } })) } },
+    { kind: "durable.team", team, path: "config.json", record: { members: Object.entries(targets).map(([name, targetId]) => ({ name, membershipId: `m-${name}`, isActive: true, terminalTarget: { backend: "rex", kind: "pane", targetId } })) } },
   ];
   it("passes when a Worker stop closes that Worker's current target pane, with no earlier journal row", () => {
     const stop: Step = [0, { kind: "tool.call", actor: lead, callId: "s1", name: "worker_stop", args: { worker: "w1" } }, ptb("s1")];
@@ -244,7 +244,7 @@ describe("E1 bound Worker exits are named ended", () => {
     expect(e1ExitReachesCarrierView(h(death(0, "w1", 10), filler(5000)), options)).toMatchObject({ status: "violation" });
   });
   it("is N/A under assumption when a fault covers the window", () => {
-    const fault: Step = [0, { kind: "fault.set", fault: { source: "herdr", mode: "unavailable" } }];
+    const fault: Step = [0, { kind: "fault.set", fault: { source: "carrier", mode: "unavailable" } }];
     expect(e1ExitReachesCarrierView(h(death(0, "w1", 10), fault, filler(5000)), options)).toMatchObject({ status: "not_applicable" });
   });
 });
@@ -343,13 +343,13 @@ describe("S3 crash before record", () => {
   });
 });
 
-describe("S4 Herdr loss during launch", () => {
-  const herdrFault = (at: number): Step => [at, { kind: "fault.set", fault: { source: "herdr", mode: "unavailable" } }];
-  it("is witnessed when a Herdr fault hits an outstanding ensure_worker call", () => {
-    expect(s4HerdrLossInLaunchWitness(h(ensureCall(0, "c1"), herdrFault(100), ensureResult(200, "c1", "created")))).toMatchObject({ status: "witnessed" });
+describe("S4 carrier loss during launch", () => {
+  const carrierFault = (at: number): Step => [at, { kind: "fault.set", fault: { source: "carrier", mode: "unavailable" } }];
+  it("is witnessed when a carrier fault hits an outstanding ensure_worker call", () => {
+    expect(s4CarrierLossInLaunchWitness(h(ensureCall(0, "c1"), carrierFault(100), ensureResult(200, "c1", "created")))).toMatchObject({ status: "witnessed" });
   });
   it("is absent when the fault arrives after the call returns", () => {
-    expect(s4HerdrLossInLaunchWitness(h(ensureCall(0, "c1"), ensureResult(100, "c1", "created"), herdrFault(200)))).toEqual({ status: "absent" });
+    expect(s4CarrierLossInLaunchWitness(h(ensureCall(0, "c1"), ensureResult(100, "c1", "created"), carrierFault(200)))).toEqual({ status: "absent" });
   });
 });
 

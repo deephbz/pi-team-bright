@@ -6,7 +6,7 @@ import { WEDGE_FILLED as FILLED, wedgeTrace } from "./membership-wedge-trace";
 /**
  * Replays the 2026-10-16 wedge in the world: pane geometry runs out and spawns
  * are refused. Each later refusal must name its own cause, and every refused
- * Worker must stop without manual repair. The fake Herdr does not reflow a
+ * Worker must stop without manual repair. The fake Rex does not reflow a
  * closed pane, so geometry stays full after a stop. Set PTB_SIM_WEDGE_SUMMARY to a path to
  * record the outcome table before the assertions run.
  */
@@ -31,7 +31,7 @@ it("leaves no unstoppable residue after geometry refusals", async () => {
   expect(summary.refusals).toEqual(["unavailable:carrier_unavailable", "unavailable:carrier_unavailable"]);
   expect(summary.stopFilled).toBe("worker_stopped:");
   expect(summary.afterStop).toBe("unavailable:carrier_unavailable");
-  expect(summary.afterStopMessage).toMatch(/^Insufficient Herdr pane geometry/);
+  expect(summary.afterStopMessage).toMatch(/^Insufficient Rex pane geometry/);
   expect(summary.stopRefused).toEqual(["worker_stopped:", "worker_stopped:", "worker_stopped:"]);
   expect(summary.residue).toEqual([]);
   // The leader and the Workers that still fit.

@@ -5,7 +5,8 @@ import * as teams from "../utils/teams";
 import * as runtime from "../utils/runtime";
 import { assertLockDeadline, LockDeadlineError, withLock, withLockDeadline } from "../utils/lock";
 import { teamDir } from "../utils/paths";
-import { deriveCarrierView, herdrList, launchIsOutstanding, launchIsStalled, type CarrierView } from "../carrier-observation";
+import { deriveCarrierView, launchIsOutstanding, launchIsStalled, type CarrierView } from "../carrier-observation";
+import { observationSourceFor } from "../carrier-sources";
 import type { IdentifiedInboxMessage } from "../alert-authority/delivery-contracts";
 import type { Member, TeamConfig, TerminalTarget } from "./contracts";
 import { parseMembership, unstartedLaunchExpired } from "./membership-machine";
@@ -93,11 +94,14 @@ export class WorkerLaunchBridge {
     });
   }
   private async inspectAttention(request: WorkerLaunchRequest, result: WorkerLaunchResult): Promise<WorkerLaunchResult> {
-    if (result.action !== "attention" || ["legacy_unverified", "generation_helper_missing"].includes(result.reason) || !result.member || result.member.terminalTarget?.backend !== "herdr") return result;
+    if (result.action !== "attention" || ["legacy_unverified", "generation_helper_missing"].includes(result.reason) || !result.member) return result;
+    const source = observationSourceFor(result.member.terminalTarget?.backend);
+    if (!source || result.member.terminalTarget?.kind !== "pane") return result;
     const status = await runtime.readRuntimeStatus(request.teamName, result.member.name);
     assertLockDeadline();
-    if (!launchIsStalled(result.member, status, [])) return result;
-    const agents = await herdrList("agent").catch(() => undefined);
+    if (!launchIsStalled(result.member, status, new Set())) return result;
+    const target = { worker: result.member.name, targetId: result.member.terminalTarget.targetId, sessionFile: result.member.sessionFile };
+    const agents = (await source.observe(request.teamName, [target]).catch(() => undefined))?.agentTargets;
     assertLockDeadline();
     if (!launchIsStalled(result.member, status, agents)) return result;
     const observed = result.member;
@@ -170,7 +174,7 @@ export class WorkerLaunchBridge {
     const { member, config, terminal } = claim;
     const launchId = member.launch!.launchId;
     let target: PreparedLaunchTarget | undefined;
-    // Set before the first call that can start a process: prepare on a one-stage carrier, start on Herdr.
+    // Set before the first call that can start a process: prepare on a one-stage carrier, start on Rex.
     let actuated = false;
     try {
       const aggregate = (request.workerAggregate ?? this.dependencies.workerAggregate)(member.cwd);
@@ -188,7 +192,7 @@ export class WorkerLaunchBridge {
       target = { terminalId, isWindow: !!config.separateWindows, backend: terminal.name };
       observePane(terminalId);
       assertLockDeadline();
-      // This CAS records the target before Herdr starts the process.
+      // This CAS records the target before Rex starts the process.
       await teams.withCurrentMembershipLease(request.teamName, member.membershipId!, () => teams.applyMembershipEvent(request.teamName, member.membershipId!, {
         type: "record_target", launchId, target: terminalTarget(terminal.name, target!.isWindow ? "window" : "pane", terminalId) }));
       assertLockDeadline();

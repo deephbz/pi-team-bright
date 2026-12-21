@@ -64,7 +64,7 @@ export function extractCorpus(): { traces: number; incidents: Extraction["incide
   const kinds: Record<string, number> = Object.fromEntries([
     "pi.start", "tool.call", "turn.end", "agent.settled", "human.escape", "human.interrupt",
     "human.closePane", "human.typeInPane", "pi.shutdown", "pi.compact", "pi.tree", "pi.fork", "pi.newSession",
-    "os.kill", "os.pidReuse", "os.reboot", "herdr.agentState", "herdr.restart", "fault.set", "fault.clear",
+    "os.kill", "os.pidReuse", "os.reboot", "carrier.agentState", "carrier.restart", "fault.set", "fault.clear",
   ].map(k => [k, 0]));
   const coverage = { sessionRows: 0, eventRows: 0, runtimeRows: 0, taskSnapshots: 0, duplicateEntries: 0, untimedRows: 0 };
   const manifest: { id: string; steps: number; provenance: string; incidents: ReturnType<typeof reconstruct>["incidents"] }[] = [];

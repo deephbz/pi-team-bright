@@ -3,11 +3,11 @@ import { nodeHostEnv } from "../env/host-env";
 
 const fixture = vi.hoisted(() => ({ alive: true, time: 0, bound: false, mode: "exit", membershipId: "membership" }));
 const isAlive = vi.hoisted(() => vi.fn((_paneId: string) => fixture.alive));
-const readConfig = vi.hoisted(() => vi.fn(async () => ({ terminalBackend: "herdr", members: [] })));
+const readConfig = vi.hoisted(() => vi.fn(async () => ({ terminalBackend: "rex", members: [] })));
 const currentMembership = vi.hoisted(() => vi.fn(async () => ({ membershipId: fixture.membershipId, sessionFile: fixture.bound ? "session" : undefined,
-  terminalTarget: { backend: "herdr", kind: "pane", targetId: "exact-pane" } })));
+  terminalTarget: { backend: "rex", kind: "pane", targetId: "exact-pane" } })));
 vi.mock("../utils/teams", () => ({ readConfig, currentMembership }));
-vi.mock("../utils/team-terminal", () => ({ terminalForTeam: async () => ({ name: "herdr", isAlive }) }));
+vi.mock("../utils/team-terminal", () => ({ terminalForTeam: async () => ({ name: "rex", isAlive }) }));
 vi.mock("../utils/runtime", () => ({
   readRuntimeStatus: async () => ({}),
   runtimeGeneration: () => ({ membershipId: "membership", pid: 42, startedAt: 100 }),
@@ -32,7 +32,7 @@ describe("durable launch carrier observation", () => {
   beforeEach(() => {
     fixture.alive = true; fixture.time = 0; fixture.bound = false; fixture.mode = "exit"; fixture.membershipId = "membership";
     isAlive.mockReset().mockImplementation(() => fixture.alive);
-    readConfig.mockReset().mockResolvedValue({ terminalBackend: "herdr", members: [] });
+    readConfig.mockReset().mockResolvedValue({ terminalBackend: "rex", members: [] });
     currentMembership.mockClear();
     vi.stubEnv("PI_TEAMS_WORKER_STARTUP_WAIT_MS", "300000");
     vi.spyOn(nodeHostEnv.clock, "now").mockImplementation(() => fixture.time);

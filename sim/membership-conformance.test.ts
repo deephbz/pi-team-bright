@@ -49,7 +49,7 @@ it("conforms on the geometry-refusal wedge replay", async () => {
   expect(check(await history(wedgeTrace(), 42)).violations).toEqual([]);
 }, 60000);
 
-it("checked real lifecycle changes and Herdr starts", () => {
+it("checked real lifecycle changes and Rex starts", () => {
   if (process.env.PTB_SIM_CONFORMANCE_SUMMARY) fs.writeFileSync(process.env.PTB_SIM_CONFORMANCE_SUMMARY, `${JSON.stringify(coverage, null, 2)}\n`);
   expect(coverage.runs).toBe(traces.length + families.length * 3 + 1);
   expect(coverage.changes).toBeGreaterThan(coverage.runs);
@@ -71,8 +71,8 @@ it("prints a one-line-per-step Membership timeline", async () => {
 const base = { version: 1, origin: "world", at: 0 } as const;
 const member = (fields: Record<string, unknown>) => ({ membershipId: "m1", name: "w", agentType: "teammate", isActive: true, ...fields });
 const snapshot = (sequence: number, members: unknown[]) => ({ ...base, sequence, kind: "durable.team", team: "t", path: "config.json", record: { members } }) as unknown as HistoryEntry;
-const start = (sequence: number, pane: string) => ({ ...base, sequence, kind: "exec.call", actor: { team: "t", actor: "lead" }, callId: "c", mode: "async", command: "herdr", args: ["agent", "start", pane] }) as unknown as HistoryEntry;
-const target = { backend: "herdr", kind: "pane", targetId: "pane-1" };
+const start = (sequence: number, pane: string) => ({ ...base, sequence, kind: "exec.call", actor: { team: "t", actor: "lead" }, callId: "c", mode: "async", command: "rex", args: ["-S", "unix:///synthetic/rex/server.sock", "--autostart=false", "send-key", "-b", pane, "enter"] }) as unknown as HistoryEntry;
+const target = { backend: "rex", kind: "pane", targetId: "pane-1" };
 const launch = { launchId: "L1", state: "requested", requestedAt: 0 };
 
 it("rejects a bound Session that changes without a new Membership", () => {
@@ -91,7 +91,7 @@ it("rejects a launch capability that changes without a relaunch record", () => {
   expect(result.violations.map(v => v.kind)).toEqual(["unwitnessed_change"]);
 });
 
-it("rejects a Herdr start that precedes the target record", () => {
+it("rejects a Rex start that precedes the target record", () => {
   const result = checkMembershipConformance([
     snapshot(1, [member({ pendingLaunchId: "L1", launch })]),
     start(2, "pane-1"),

@@ -44,13 +44,13 @@ export class WorldReplay {
   readonly sessionRefs = new Map<string, string>();
   private readonly factories = new Map<string, Awaited<ReturnType<typeof loadActorExtension>>>();
   constructor(readonly world: SimWorld) {
-    world.herdr.onStart = (pane, argv) => {
+    world.carrier.onStart = (pane, argv) => {
       const who = { team: pane.env.PI_TEAM_NAME || "team", actor: pane.env.PI_AGENT_NAME || pane.name! };
       const generation = world.processes.current(pane.agentPid!);
       world.scheduler.enqueue(`pi.boot:${actorKey(who)}`, () => {
         if (!generation?.alive || world.faults.get("pi.start")?.mode === "hang") return;
         const resumeIndex = argv.indexOf("--session");
-        const actor = this.addActor(who, { ...pane.env, HERDR_PANE_ID: pane.id }, resumeIndex >= 0 ? argv[resumeIndex + 1] : undefined);
+        const actor = this.addActor(who, { ...pane.env, REX_BLOCK: pane.id }, resumeIndex >= 0 ? argv[resumeIndex + 1] : undefined);
         if (world.faults.get("pi.start")?.mode === "exit_before_ready") { world.killPid(world.envs.get(actor.id)!.process.pid); return; }
         return actor.emit("session_start", { reason: "startup" });
       }, { actor: actorKey(who) });
@@ -79,13 +79,10 @@ export class WorldReplay {
   }
   private fault(fault: Fault): void {
     this.world.faults.set(fault.source, fault);
-    if (fault.source === "herdr") {
-      this.world.herdr.available = fault.mode !== "unavailable";
-      this.world.herdr.partialList = fault.mode === "partial_list" ? new Set() : undefined;
-    }
+    if (fault.source === "carrier") this.world.carrier.available = fault.mode !== "unavailable";
   }
   async apply(step: WorldStep, index: number): Promise<void> {
-    const kind = step.kind.startsWith("os.") || step.kind.startsWith("fault.") || step.kind.startsWith("herdr.") ? "os" : "human";
+    const kind = step.kind.startsWith("os.") || step.kind.startsWith("fault.") || step.kind.startsWith("carrier.") ? "os" : "human";
     return this.world.withOrigin({ kind, input: index }, () => {
       this.world.record({ kind: "world.input", input: index, step });
       return this.applyInput(step, index);
@@ -153,27 +150,27 @@ export class WorldReplay {
       }
       case "os.pidReuse": world.processes.reuse(actorKey(step.dead), step.newcomer); break;
       case "os.reboot":
-        for (const pane of [...world.herdr.panes.keys()]) world.herdr.close(pane);
+        for (const pane of [...world.carrier.panes.keys()]) world.carrier.close(pane);
         for (const process of world.processes.history) if (process.alive) world.killPid(process.pid);
         world.processes.reboot(); break;
-      case "human.closePane": world.herdr.close(step.pane); break;
+      case "human.closePane": world.carrier.close(step.pane); break;
       case "human.typeInPane":
-        if (!world.herdr.panes.has(step.pane)) throw new Error(`Unknown pane: ${step.pane}`);
+        if (!world.carrier.panes.has(step.pane)) throw new Error(`Unknown pane: ${step.pane}`);
         // Input is terminal data. Process effects need explicit OS inputs; no shell interpreter runs.
         world.record({ kind: "terminal.input", pane: step.pane, text: step.text });
         break;
-      case "herdr.agentState": {
-        const pane = world.herdr.panes.get(step.pane);
+      case "carrier.agentState": {
+        const pane = world.carrier.panes.get(step.pane);
         if (!pane) throw new Error(`Unknown pane: ${step.pane}`);
         pane.state = step.state;
         break;
       }
-      case "herdr.restart": world.herdr.available = true; world.herdr.partialList = undefined; break;
+      case "carrier.restart": world.carrier.available = true; break;
       case "fault.set": this.fault(step.fault); world.record({ kind: "fault.set", fault: step.fault }); break;
       case "fault.clear":
         world.faults.delete(step.source);
         world.record({ kind: "fault.clear", source: step.source });
-        if (step.source === "herdr") { world.herdr.available = true; world.herdr.partialList = undefined; }
+        if (step.source === "carrier") world.carrier.available = true;
         break;
       default: { const exhaustive: never = step; throw new Error(`Unsupported world step ${exhaustive}`); }
     }
@@ -280,9 +277,9 @@ export async function replayTrace(trace: WorldTrace, options: { seed?: number; r
     const receipt: ReplayReceipt = { traceId: trace.id, runnerVersion: RUNNER_VERSION, seed, choices: world.entropy.choices.filter(choice => choice.label === "schedule").map(choice => choice.value), bounds };
     return {
       receipt, choices: world.entropy.choices, decisions: world.scheduler.decisions, history: world.history,
-      assumptions: [...world.evidence, ...world.herdr.evidence],
+      assumptions: [...world.evidence, ...world.carrier.evidence],
       processes: structuredClone(world.processes.history),
-      panes: [...world.herdr.panes.values()].map(pane => ({ id: pane.id, shellPid: pane.shellPid, agentPid: pane.agentPid, agentLive: world.herdr.agentLive(pane) })),
+      panes: [...world.carrier.panes.values()].map(pane => ({ id: pane.id, shellPid: pane.shellPid, agentPid: pane.agentPid, agentLive: world.carrier.agentLive(pane) })),
       actors: [...runner.actors.values()].map(actor => ({ id: actor.id, generation: actor.generation, alive: world.actorGenerationIsLive(actor.id, actor.generation), sessionId: actor.session.getSessionId(), tools: [...actor.tools.keys()], branch: actor.session.getBranch() })),
     };
   } finally { world.dispose(); }

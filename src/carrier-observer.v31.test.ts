@@ -1,13 +1,28 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { nodeHostEnv, runWithHostEnv, type GenerationProbe } from "./env/host-env";
-const f = vi.hoisted(() => ({ now: 1000, events: [] as any[], status: {} as any, member: {} as any, blocked: false, activity: "idle", outage: false, noAgent: false, paneId: "pane", panePresent: true, configFailure: false, journalFailure: false, appendFailures: 0, leaseFailures: 0, beforeLease: undefined as undefined | (() => void) }));
+const f = vi.hoisted(() => ({ hold: Promise.resolve(), now: 1000, events: [] as any[], status: {} as any, member: {} as any, blocked: false, activity: "idle", outage: false, noAgent: false, paneId: "pane", panePresent: true, configFailure: false, journalFailure: false, appendFailures: 0, leaseFailures: 0, beforeLease: undefined as undefined | (() => void) }));
 vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal<typeof import("node:fs")>();
   return { ...actual, default: { ...actual, readFileSync: (...args: any[]) => {
     if (!String(args[0]).endsWith("/config.json")) return (actual.readFileSync as any)(...args);
     if (f.configFailure) throw new Error("config unavailable");
-    return JSON.stringify({ terminalBackend: "herdr", members: [f.member] });
+    return JSON.stringify({ terminalBackend: "rex", members: [f.member] });
   } } };
+});
+// A Rex observation source driven by the fixture. The Rex wire itself is
+// covered by carrier-sources.test and carrier-observer.rex.test.
+vi.mock("./carrier-sources", async importOriginal => {
+  const actual = await importOriginal<typeof import("./carrier-sources")>();
+  const observe = async (_team: string, targets: readonly { targetId: string; sessionFile?: string }[]) => {
+    await f.hold;
+    if (f.outage) throw new Error("offline");
+    const state = f.blocked ? "blocked" : f.activity;
+    const agentTargets = new Set(f.noAgent ? [] : ["pane"].filter(id => targets.some(t => t.targetId === id)));
+    const agents = new Map(targets.filter(t => agentTargets.has(t.targetId) && t.sessionFile === "/session")
+      .map(t => [t.targetId, { activity: actual.programStatusActivity({ app: "pi", state } as any), fact: `program_status=${state}; join=descriptor` }]));
+    return { terminals: new Set(targets.map(t => t.targetId).filter(id => f.panePresent && id === f.paneId)), agentTargets, agents };
+  };
+  return { ...actual, observationSourceFor: (backend?: string) => backend === "rex" ? { backend: "rex", observe } : undefined };
 });
 vi.mock("./utils/teams", () => ({ withCurrentMembershipLease: async (_: string, id: string, fn: any) => { if (f.leaseFailures > 0) { f.leaseFailures--; throw new Error("lease unavailable"); } f.beforeLease?.(); return fn(f.member); } }));
 vi.mock("./utils/runtime", async importOriginal => ({ ...await importOriginal<any>(), readRuntimeStatus: async () => structuredClone(f.status) }));
@@ -26,13 +41,13 @@ import { projectToolTuiMessage } from "./model-tool-contract/tui-projection";
 import { formatCarrierStatus } from "./utils/team-status";
 const env = () => ({ ...nodeHostEnv, clock: { ...nodeHostEnv.clock, now: () => f.now, setTimeout: (() => 0) as any, clearTimeout: () => {} }, process: { ...nodeHostEnv.process,
   generations: async (pids: readonly number[]): Promise<Map<number, GenerationProbe>> => new Map(pids.map(pid => [pid, { kind: "found" as const, generation: { pid, osBirthToken: "birth", bootId: "boot" } }])),
-}, exec: { ...nodeHostEnv.exec, run: vi.fn(async (_: string, args: readonly string[]) => ({ kind: "exited" as const, status: 0, stderr: "", stdout: JSON.stringify(f.outage ? { error: "offline" } : { result: args[0] === "agent" ? { agents: f.noAgent ? [] : [{ pane_id: "pane", name: "team-worker", agent_session: { source: "herdr:pi", agent: "pi", kind: "path", value: "/session" }, agent_status: f.blocked ? "blocked" : f.activity }] } : { panes: f.panePresent ? [{ pane_id: f.paneId }] : [] } }) })) } });
+} });
 beforeEach(() => {
   f.now = 1000; f.events = []; f.noAgent = false; f.paneId = "pane"; f.panePresent = true; f.blocked = false; f.activity = "idle"; f.outage = false; f.configFailure = false; f.journalFailure = false; f.appendFailures = 0; f.leaseFailures = 0; f.beforeLease = undefined;
-  f.member = { name: "worker", agentType: "teammate", membershipId: "m", sessionFile: "/session", terminalTarget: { backend: "herdr", kind: "pane", targetId: "pane" } };
+  f.member = { name: "worker", agentType: "teammate", membershipId: "m", sessionFile: "/session", terminalTarget: { backend: "rex", kind: "pane", targetId: "pane" } };
   f.status = { membershipId: "m", pid: 42, startedAt: 10, osBirthToken: "birth", bootId: "boot" };
 });
-it("journals a finished Herdr turn as idle without unknown activity", async () => runWithHostEnv(env(), async () => {
+it("journals a finished Rex turn as idle without unknown activity", async () => runWithHostEnv(env(), async () => {
   f.activity = "working"; const observer = await running();
   f.activity = "done"; await observer.refresh(); await observer.refresh();
   expect(observer.views.get("m")?.activity).toBe("idle");
@@ -70,10 +85,10 @@ it.each(["found", "absent"] as const)("expires legacy %s advice with the process
     observer.stop();
   });
 });
-it("retains an unrecognized Herdr status as raw evidence", async () => runWithHostEnv(env(), async () => {
+it("retains an unrecognized Rex program status as raw evidence", async () => runWithHostEnv(env(), async () => {
   f.activity = "future-status"; const observer = await running();
   expect(observer.views.get("m")?.activity).toBe("unknown");
-  expect(observer.views.get("m")?.evidence.find(e => e.source === "herdr_agents")?.fact).toBe("agent_status=future-status");
+  expect(observer.views.get("m")?.evidence.find(e => e.source === "rex_agents")?.fact).toBe("program_status=future-status; join=descriptor");
   observer.stop();
 }));
 it("upgrades a historical unknown baseline and retries failed legacy attention", async () => runWithHostEnv(env(), async () => {
@@ -160,10 +175,10 @@ it("retries predecessor exit publication without duplicate accepted death", asyn
   host.process.generations = async pids => new Map(pids.map(pid => [pid, { kind: "absent" }]));
   await runWithHostEnv(host, async () => {
     f.appendFailures = 1;
-    await expect(publishPredecessorExit("team", f.member, f.status, "herdr")).rejects.toThrow("EIO");
+    await expect(publishPredecessorExit("team", f.member, f.status, "rex")).rejects.toThrow("EIO");
     expect(f.events).toEqual([]);
-    await publishPredecessorExit("team", f.member, f.status, "herdr");
-    await publishPredecessorExit("team", f.member, f.status, "herdr");
+    await publishPredecessorExit("team", f.member, f.status, "rex");
+    await publishPredecessorExit("team", f.member, f.status, "rex");
     expect(f.events).toHaveLength(1);
     expect(f.events[0].carrier).toMatchObject({ field: "process", to: "gone", generation: { pid: 42, startedAt: 10 } });
   });
@@ -172,9 +187,9 @@ it("refuses predecessor publication without verified death or matching runtime c
   const host = env();
   host.process.generations = async pids => new Map(pids.map(pid => [pid, { kind: "unknown", reason: "offline" }]));
   await runWithHostEnv(host, async () => {
-    await expect(publishPredecessorExit("team", f.member, f.status, "herdr")).rejects.toThrow("not verified");
+    await expect(publishPredecessorExit("team", f.member, f.status, "rex")).rejects.toThrow("not verified");
     host.process.generations = async pids => new Map(pids.map(pid => [pid, { kind: "absent" }]));
-    await expect(publishPredecessorExit("team", f.member, { ...f.status, startedAt: 5 }, "herdr")).rejects.toThrow("coordinates changed");
+    await expect(publishPredecessorExit("team", f.member, { ...f.status, startedAt: 5 }, "rex")).rejects.toThrow("coordinates changed");
     expect(f.events).toEqual([]);
   });
 });
@@ -223,11 +238,10 @@ it("expires old truth after failed config and isolates failed journal reads", as
   f.configFailure = false; f.journalFailure = true; f.status.osBirthToken = "dead";
   await observer.refresh(); expect(observer.views.get("m")?.process).toBe("gone"); observer.stop();
 }));
-it("keeps process sample time independent from delayed Herdr reads", async () => {
+it("keeps process sample time independent from delayed Rex reads", async () => {
   const host = env(); let release!: () => void;
   const held = new Promise<void>(resolve => { release = resolve; });
-  const original = host.exec.run;
-  host.exec.run = vi.fn(async (command, args) => { await held; return original(command, args); });
+  f.hold = held;
   await runWithHostEnv(host, async () => {
     const observer = new CarrierObserver("team"); const refresh = observer.refresh();
     for (let i = 0; i < 20; i++) await Promise.resolve();
@@ -381,10 +395,10 @@ it("discards a process observation after a successor admits", async () => runWit
   f.beforeLease = () => { f.status.osBirthToken = "birth"; f.status.startedAt = 20; };
   const observer = await running(); expect(f.events).toEqual([]); observer.stop();
 }));
-it("reports one attention per Herdr outage while process truth stays live", async () => runWithHostEnv(env(), async () => {
+it("reports one attention per Rex outage while process truth stays live", async () => runWithHostEnv(env(), async () => {
   f.outage = true; const notify = vi.fn(); const observer = new CarrierObserver("team", notify); observer.start(); await observer.refresh(); await observer.refresh();
   expect(notify).toHaveBeenCalledOnce();
-  expect(f.events.find(e => e.type === "alert").alertId).toMatch(/^herdr-observation:/);
+  expect(f.events.find(e => e.type === "alert").alertId).toMatch(/^rex-observation:/);
   expect(f.events.filter(e => e.type === "alert")).toHaveLength(1);
   expect(observer.views.get("m")?.process).toBe("live");
   f.outage = false; await observer.refresh(); f.outage = true; await observer.refresh();

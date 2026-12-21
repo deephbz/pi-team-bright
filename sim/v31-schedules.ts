@@ -1,7 +1,7 @@
 import type { ActorRef, WorldStep, WorldTrace } from "./trace-format";
 import { hydrationRaceTrace } from "./hydration-race";
 
-export const families = ["pid-reuse", "herdr-loss", "reload-storm", "compaction", "contended-reservation", "source-ttl", "delayed-source", "append-ambiguity", "human-stop", "crash-before-record", "snapshot-hydration"] as const;
+export const families = ["pid-reuse", "carrier-loss", "reload-storm", "compaction", "contended-reservation", "source-ttl", "delayed-source", "append-ambiguity", "human-stop", "crash-before-record", "snapshot-hydration"] as const;
 export interface Sample { family: number; seed: number; gap: number; repeats: number }
 const lead: ActorRef = { team: "team-1", actor: "lead" };
 const worker: ActorRef = { team: "team-1", actor: "w1" };
@@ -16,8 +16,8 @@ export function generatedTrace(sample: Sample, id: string): WorldTrace {
   add(0, { kind: "pi.start", who: lead, session: "session-1", reason: "startup" });
   add(0, { kind: "tool.call", who: lead, tool: "team_create", args: { name: "team-1", purpose: "Synthetic v3.1 campaign" } });
   const family = families[sample.family]!;
-  if (["herdr-loss", "contended-reservation", "crash-before-record"].includes(family)) add(0, { kind: "fault.set", fault: { source: "pi.start", mode: "hang" } });
-  if (["herdr-loss", "contended-reservation", "crash-before-record"].includes(family)) add(0, { kind: "fault.set", fault: { source: "herdr", mode: "slow", delayMs: 200 } });
+  if (["carrier-loss", "contended-reservation", "crash-before-record"].includes(family)) add(0, { kind: "fault.set", fault: { source: "pi.start", mode: "hang" } });
+  if (["carrier-loss", "contended-reservation", "crash-before-record"].includes(family)) add(0, { kind: "fault.set", fault: { source: "carrier", mode: "slow", delayMs: 200 } });
   if (family === "pid-reuse") for (let n = 1; n < sample.repeats; n++) add(0, { kind: "tool.call", who: lead, tool: "ensure_worker", args: { name: `extra-${n}`, scope: "Vary process birth order" } });
   ensure(0);
   const at = 300 + sample.gap;
@@ -26,10 +26,10 @@ export function generatedTrace(sample: Sample, id: string): WorldTrace {
       add(at, { kind: "os.kill", who: worker, signal: "SIGKILL" });
       add(at, { kind: "os.pidReuse", dead: worker, newcomer: `outsider-${sample.repeats}` });
       ensure(at + 1); break;
-    case "herdr-loss":
-      add(1, { kind: "fault.set", fault: { source: "herdr", mode: "unavailable" } });
+    case "carrier-loss":
+      add(1, { kind: "fault.set", fault: { source: "carrier", mode: "unavailable" } });
       ensure(at);
-      add(12000, { kind: "fault.clear", source: "herdr" });
+      add(12000, { kind: "fault.clear", source: "carrier" });
       add(12000, { kind: "fault.clear", source: "pi.start" }); break;
     case "reload-storm":
       for (let n = 0; n < sample.repeats; n++) {
@@ -46,17 +46,17 @@ export function generatedTrace(sample: Sample, id: string): WorldTrace {
       add(12000, { kind: "fault.clear", source: "pi.start" }); break;
     case "source-ttl":
       add(at, { kind: "fault.set", fault: { source: "generation", mode: "slow", delayMs: 7000 + sample.gap } });
-      add(at, { kind: "fault.set", fault: { source: "herdr", mode: "slow", delayMs: 7000 + sample.gap } });
+      add(at, { kind: "fault.set", fault: { source: "carrier", mode: "slow", delayMs: 7000 + sample.gap } });
       sync(10000); add(15000, { kind: "fault.clear", source: "generation" });
-      add(15000, { kind: "fault.clear", source: "herdr" }); break;
+      add(15000, { kind: "fault.clear", source: "carrier" }); break;
     case "delayed-source":
       add(at, { kind: "fault.set", fault: { source: "generation", mode: "slow", delayMs: 500 + sample.gap } });
-      add(at, { kind: "fault.set", fault: { source: "herdr", mode: "slow", delayMs: 1000 + sample.gap } });
+      add(at, { kind: "fault.set", fault: { source: "carrier", mode: "slow", delayMs: 1000 + sample.gap } });
       sync(at + 1);
       add(at + 101, { kind: "os.kill", who: worker, signal: "SIGKILL" });
       add(at + 102, { kind: "os.pidReuse", dead: worker, newcomer: `outsider-${sample.repeats}` });
       add(15000, { kind: "fault.clear", source: "generation" });
-      add(15000, { kind: "fault.clear", source: "herdr" }); break;
+      add(15000, { kind: "fault.clear", source: "carrier" }); break;
     case "append-ambiguity":
       add(at, { kind: "fault.set", fault: { source: "journal", mode: "commit_then_error" } });
       add(at + 1, { kind: "os.kill", who: worker, signal: "SIGKILL" });
@@ -68,7 +68,7 @@ export function generatedTrace(sample: Sample, id: string): WorldTrace {
       add(at, { kind: "human.closePane", pane: "pane-1" });
       add(12000, { kind: "fault.clear", source: "pi.start" }); break;
   }
-  if (["contended-reservation", "crash-before-record"].includes(family)) add(12000, { kind: "fault.clear", source: "herdr" });
+  if (["contended-reservation", "crash-before-record"].includes(family)) add(12000, { kind: "fault.clear", source: "carrier" });
   sync(100000);
   return { version: 1, id, source: "synthetic", assumptions: ["S-first-worker-pane-is-pane-1"], setup: { ptbVersion: "v3.1", teams: [] }, steps };
 }

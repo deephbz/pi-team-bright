@@ -67,8 +67,8 @@ function targeted(): WorldTrace[] {
   return [
     { ...base, id: "mutant-healthy-launch", steps: [...boot, ensure, { ...sync, at: 70000 }] },
     { ...base, id: "mutant-decisive-refusal", steps: [...boot,
-      { at: 0, step: { kind: "fault.set", fault: { source: "herdr.start", mode: "invalid_params" } } }, ensure,
-      { at: 100, step: { kind: "fault.clear", source: "herdr.start" } }, { ...ensure, at: 101 }] },
+      { at: 0, step: { kind: "fault.set", fault: { source: "carrier.start", mode: "invalid_params" } } }, ensure,
+      { at: 100, step: { kind: "fault.clear", source: "carrier.start" } }, { ...ensure, at: 101 }] },
     { ...base, id: "mutant-readiness-hang", steps: [...boot,
       { at: 0, step: { kind: "fault.set", fault: { source: "pi.start", mode: "hang" } } }, ensure] },
     { ...base, id: "mutant-snapshot-updates", steps: [...boot, ensure,

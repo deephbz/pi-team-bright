@@ -76,8 +76,8 @@ async function team(suffix: string, defaultModel?: string, terminalBackend = "la
     model_roles: { fixture: { model: "fixture/model", thinking: "low", use: "Carrier lifecycle tests" } }, default_model_role: "fixture",
   } }));
   vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
-  if (terminalBackend === "herdr") {
-    vi.stubEnv("HERDR_ENV", "1"); vi.stubEnv("HERDR_PANE_ID", "pane-leader"); vi.stubEnv("HERDR_TAB_ID", "tab-fixture");
+  if (terminalBackend === "rex") {
+    vi.stubEnv("REX_SERVER", "unix:///synthetic/rex/server.sock"); vi.stubEnv("REX_BLOCK", "pane-leader");
   }
   await teams.createTeam(name, leadSession, "lead", undefined, defaultModel, undefined, undefined,
     { backend: terminalBackend, leadTarget: { backend: terminalBackend, kind: "pane", targetId: "pane-leader" } });
@@ -149,7 +149,7 @@ describe("receipt-first Worker launch", () => {
   });
 
   it("returns a receipt without entering the cancelled readiness observer", async () => {
-    const f = await team("herdr-cancelled-start", undefined, "herdr"); const a = adapter({ name: "herdr", alive: true }); setAdapter(a.terminal);
+    const f = await team("rex-cancelled-start", undefined, "rex"); const a = adapter({ name: "rex", alive: true }); setAdapter(a.terminal);
     const lifecycle = new DurableTeamLifecyclePublication();
     const observe = vi.spyOn(lifecycle, "observeWorkerStartup").mockRejectedValue(new Error("readiness observation must not run"));
     const controller = new AbortController(); controller.abort();
@@ -162,18 +162,18 @@ describe("receipt-first Worker launch", () => {
   });
 
   it("does not stop a Session that binds after the receipt and caller cancellation", async () => {
-    const f = await team("herdr-cancelled-binding", undefined, "herdr"); const a = adapter({ name: "herdr", alive: true }); setAdapter(a.terminal);
+    const f = await team("rex-cancelled-binding", undefined, "rex"); const a = adapter({ name: "rex", alive: true }); setAdapter(a.terminal);
     const controller = new AbortController(); const service = bridge();
     const receipt = await service.ensureWorker({ ...request(f.name), signal: controller.signal }); controller.abort();
-    await settledLaunch(f.name, "started"); await bindLive(f.name, "/tmp/herdr-cancelled-binding.jsonl");
+    await settledLaunch(f.name, "started"); await bindLive(f.name, "/tmp/rex-cancelled-binding.jsonl");
     expect(receipt).toMatchObject({ action: "created", startup: { observed: false } });
     expect(await service.ensureWorker(request(f.name))).toMatchObject({ action: "reused", membershipId: receipt.membershipId });
     expect(a.kill).not.toHaveBeenCalled(); expect(a.spawn).toHaveBeenCalledOnce();
   });
 
-  it("keeps an unbound Herdr pane when the historical readiness bound is zero", async () => {
+  it("keeps an unbound Rex pane when the historical readiness bound is zero", async () => {
     vi.stubEnv("PI_TEAMS_WORKER_STARTUP_WAIT_MS", "0");
-    const f = await team("herdr-unbound-timeout", undefined, "herdr"); const a = adapter({ name: "herdr", alive: true }); setAdapter(a.terminal);
+    const f = await team("rex-unbound-timeout", undefined, "rex"); const a = adapter({ name: "rex", alive: true }); setAdapter(a.terminal);
     const service = bridge();
     expect(await service.ensureWorker(request(f.name))).toMatchObject({ action: "created", startup: { observed: false, reason: "requested" } });
     await settledLaunch(f.name, "started");
@@ -183,7 +183,7 @@ describe("receipt-first Worker launch", () => {
   });
 
   it("does not spawn another pane when an unbound launch is retried", async () => {
-    const f = await team("herdr-unbound-retry", undefined, "herdr"); const a = adapter({ name: "herdr" }); setAdapter(a.terminal);
+    const f = await team("rex-unbound-retry", undefined, "rex"); const a = adapter({ name: "rex" }); setAdapter(a.terminal);
     const service = bridge(); const first = await service.ensureWorker(request(f.name)); await settledLaunch(f.name, "started");
     if (first.action !== "created") throw new Error("Expected creation receipt");
     expect(await service.ensureWorker(request(f.name))).toMatchObject({
@@ -194,7 +194,7 @@ describe("receipt-first Worker launch", () => {
   });
 
   it("does not mistake a live shell for a reusable unbound Worker", async () => {
-    const f = await team("herdr-unbound-live", undefined, "herdr"); const a = adapter({ name: "herdr", alive: true }); setAdapter(a.terminal);
+    const f = await team("rex-unbound-live", undefined, "rex"); const a = adapter({ name: "rex", alive: true }); setAdapter(a.terminal);
     const service = bridge(); await service.ensureWorker(request(f.name)); await settledLaunch(f.name, "started");
     expect(await service.ensureWorker(request(f.name))).toMatchObject({ action: "attention", reason: "launch_pending" });
     expect(a.spawn).toHaveBeenCalledOnce(); expect(a.kill).not.toHaveBeenCalled();
@@ -202,9 +202,9 @@ describe("receipt-first Worker launch", () => {
   });
 
   it("reuses the recovered exact Session only after its new generation binds", async () => {
-    const f = await team("herdr-recovery-binding", undefined, "herdr"); const a = adapter({ name: "herdr" }); setAdapter(a.terminal);
-    const member = await prepared(f.name, "herdr");
-    await teams.bindMemberSession(f.name, "worker", "/tmp/herdr-recovery.jsonl", member.pendingLaunchId, {}, member.membershipId);
+    const f = await team("rex-recovery-binding", undefined, "rex"); const a = adapter({ name: "rex" }); setAdapter(a.terminal);
+    const member = await prepared(f.name, "rex");
+    await teams.bindMemberSession(f.name, "worker", "/tmp/rex-recovery.jsonl", member.pendingLaunchId, {}, member.membershipId);
     await runtime.writeRuntimeStatus(f.name, "worker", { pid: 2_147_483_647, startedAt: 1, osBirthToken: "old-birth", bootId: "fixture-boot" }, member.membershipId);
     const generations = nodeHostEnv.process.generations;
     vi.spyOn(nodeHostEnv.process, "generations").mockImplementation(async pids => {
@@ -219,7 +219,7 @@ describe("receipt-first Worker launch", () => {
     await runtime.writeRuntimeStatus(f.name, "worker", { pid: process.pid, startedAt: Date.now(), osBirthToken: "fixture-birth", bootId: "fixture-boot" }, member.membershipId);
     expect(await service.ensureWorker(request(f.name))).toMatchObject({ action: "reused", membershipId: member.membershipId });
     expect(a.spawn).toHaveBeenCalledOnce(); expect(a.kill).not.toHaveBeenCalled();
-    expect(a.spawn.mock.calls[0][0].argv).toEqual(["pi", "--session", "/tmp/herdr-recovery.jsonl"]);
+    expect(a.spawn.mock.calls[0][0].argv).toEqual(["pi", "--session", "/tmp/rex-recovery.jsonl"]);
   });
 
   it("serializes concurrent recovery claims without deleting the winning aggregate", async () => {

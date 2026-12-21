@@ -209,7 +209,7 @@ export class CoordinationObservationService {
           ? `Worker ${worker.name}: ${c.field} ${c.to}; ${c.cause.source}: ${c.cause.fact}; pane ${c.paneId ?? "unknown"}; suspectedHumanStop=${c.suspectedHumanStop}; ${advice}; ${c.attention ? `${humanCarrierAttentionMessage(c.attention)} ` : ""}nonterminalTaskIds=${taskIds.join(",") || "none"}.`
           : `Worker ${worker.name}: ${event.phase === "failed" ? "startup admission refused" : event.phase.replaceAll("_", " ")}.` }] : [];
       });
-      const teamChanges = page.events.flatMap(event => event.type === "alert" && event.alertId.startsWith("herdr-observation:") && event.from === "team-lead" && event.to === "team-lead"
+      const teamChanges = page.events.flatMap(event => event.type === "alert" && /^(?:herdr|rex)-observation:/.test(event.alertId) && event.from === "team-lead" && event.to === "team-lead"
         ? [{ kind: "lifecycle" as const, text: event.text }] : []);
       const changes = projected.changes;
       if (changes.length || workerChanges.length || teamChanges.length) {

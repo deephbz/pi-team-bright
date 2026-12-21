@@ -16,7 +16,7 @@ describe("real extension actor harness", () => {
     try {
       const trace: WorldTrace = { version: 1, id: "bounded", source: "synthetic", assumptions: [],
         setup: { ptbVersion: "v3.1", teams: [] },
-        steps: [{ at: 1, step: { kind: "fault.clear", source: "herdr" } }],
+        steps: [{ at: 1, step: { kind: "fault.clear", source: "carrier" } }],
       };
       const error = await new WorldReplay(world).run(trace, bounds).catch(error => error);
       expect(error).toBeInstanceOf(ReplayBoundExceededError);

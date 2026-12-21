@@ -5,7 +5,7 @@ import { nodeHostEnv, runWithHostEnv } from "./env/host-env";
 const io = vi.hoisted(() => ({ member: {} as any, status: {} as any, events: [] as any[], now: 1000,
   failures: 0, probe: "live", presence: "present", activity: "idle", fence: false, readFailure: false,
   leases: Promise.resolve(), publishingExit: false }));
-vi.mock("node:fs", () => ({ default: { readFileSync: () => JSON.stringify({ terminalBackend: "herdr", members: [io.member] }) } }));
+vi.mock("node:fs", () => ({ default: { readFileSync: () => JSON.stringify({ terminalBackend: "rex", members: [io.member] }) } }));
 vi.mock("./utils/runtime", async original => ({ ...await original<any>(), readRuntimeStatus: async () => structuredClone(io.status) }));
 vi.mock("./utils/teams", () => ({ withCurrentMembershipLease: async (_: string, _id: string, action: any) => {
   const previous = io.leases;
@@ -30,6 +30,20 @@ vi.mock("./coordination/event-journal", () => ({
     io.events.push(saved); return saved;
   },
 }));
+// A Rex observation source driven by the model state; the Rex wire is covered
+// by carrier-sources.test and carrier-observer.rex.test.
+vi.mock("./carrier-sources", async importOriginal => {
+  const actual = await importOriginal<typeof import("./carrier-sources")>();
+  const observe = async (_team: string, targets: readonly { targetId: string; sessionFile?: string }[]) => {
+    const own = io.member.terminalTarget.targetId;
+    const terminals = io.presence === "unknown" ? undefined : new Set(io.presence === "present" ? targets.map(t => t.targetId).filter(id => id === own) : []);
+    const agentTargets = new Set(io.activity === "unknown" ? [] : [own]);
+    const agents = new Map(targets.filter(t => agentTargets.has(t.targetId) && t.sessionFile === "/session")
+      .map(t => [t.targetId, { activity: actual.programStatusActivity({ app: "pi", state: io.activity } as any), fact: `program_status=${io.activity}; join=descriptor` }]));
+    return { terminals, ...(terminals ? {} : { terminalsFact: "rex_target_unavailable:synthetic" }), agentTargets, agents };
+  };
+  return { ...actual, observationSourceFor: (backend?: string) => backend === "rex" ? { backend: "rex", observe } : undefined };
+});
 import { CarrierObserver, publishPredecessorExit, CARRIER_SAMPLE_TTL_MS } from "./carrier-observation";
 
 const host = () => ({ ...nodeHostEnv,
@@ -37,11 +51,6 @@ const host = () => ({ ...nodeHostEnv,
   process: { ...nodeHostEnv.process, generation: () => ({ kind: "absent" as const }), generations: async (pids: readonly number[]) => new Map(pids.map(pid => [pid,
     io.publishingExit || io.probe === "gone" ? { kind: "absent" as const } : io.probe === "unknown" ? { kind: "unknown" as const, reason: "source_unavailable" }
       : { kind: "found" as const, generation: { pid, osBirthToken: io.status.osBirthToken ?? "observed-birth", bootId: "boot" } }])) },
-  exec: { ...nodeHostEnv.exec, run: async (_: string, args: readonly string[]) => ({ kind: "exited" as const, status: 0, stderr: "",
-    stdout: JSON.stringify({ result: args[0] === "pane"
-      ? { panes: io.presence === "present" ? [{ pane_id: io.member.terminalTarget.targetId }] : [], partial: io.presence === "unknown" }
-      : { agents: io.activity === "unknown" ? [] : [{ name: "team-worker", pane_id: io.member.terminalTarget.targetId,
-        agent_session: { source: "herdr:pi", agent: "pi", kind: "path", value: "/session" }, agent_status: io.activity }] } }) }) },
 });
 const sample = fc.record({
   process: fc.constantFrom("live", "gone", "unknown", "stopping", "reload"),
@@ -70,7 +79,7 @@ function source(s: Sample): void {
   if (s.successor) io.status.startedAt++;
   io.status.osBirthToken = s.tokenless ? undefined : "birth";
   io.member.sessionFile = s.bound ? "/session" : undefined;
-  io.member.terminalTarget = { backend: "herdr", kind: s.kind, targetId: s.target };
+  io.member.terminalTarget = { backend: "rex", kind: s.kind, targetId: s.target };
   io.member.launch = s.launch === "none" ? undefined : { launchId: s.launchId, state: s.launch, requestedAt: io.now };
   io.status.lastStop = s.process === "reload" || s.process === "stopping"
     ? { piReason: s.process === "reload" ? "reload" : "quit", observedAt: io.now, suspectedHumanStop: false } : undefined;
@@ -82,7 +91,7 @@ function source(s: Sample): void {
 // a baseline. A restart discards no accepted event and retains no transient observation.
 function reference(history: Change[], s: Sample): void {
   if (s.fence || s.readFailure) return;
-  const identity = [io.member.membershipId, io.status.startedAt, io.status.osBirthToken ?? null, s.launch === "none" ? null : s.launchId, "herdr", s.kind, s.target];
+  const identity = [io.member.membershipId, io.status.startedAt, io.status.osBirthToken ?? null, s.launch === "none" ? null : s.launchId, "rex", s.kind, s.target];
   const attention = s.tokenless && s.bound ? (s.process === "gone" ? "absent" : s.process === "unknown" ? "unknown" : "present") : undefined;
   const values: Record<string, string> = { binding: s.bound ? "bound" : "unbound", launch: s.launch,
     process: s.tokenless ? "unknown" : s.process === "reload" ? "stopping" : s.process, terminal: s.presence,
@@ -143,17 +152,17 @@ it("CarrierObserver publishes the accepted-journal reference across samples, fai
             // action kills it in world truth without waiting for an observer poll.
             io.failures = s.failures; io.readFailure = s.readFailure;
             const identity = [io.member.membershipId, io.status.startedAt, io.status.osBirthToken ?? null, io.member.launch?.launchId ?? null,
-              "herdr", io.member.terminalTarget.kind, io.member.terminalTarget.targetId];
+              "rex", io.member.terminalTarget.kind, io.member.terminalTarget.targetId];
             const before = expected.findLast(e => e.field === "process" && JSON.stringify(e.identity) === JSON.stringify(identity))?.to ?? "unknown";
             const blocked = !io.status.osBirthToken || s.readFailure || (before !== "gone" && s.failures > 0);
             io.publishingExit = true;
             try {
               if (blocked) {
-                await expect(publishPredecessorExit("team", io.member, io.status, "herdr")).rejects.toThrow();
+                await expect(publishPredecessorExit("team", io.member, io.status, "rex")).rejects.toThrow();
                 expect(actual()).toEqual(expected);
                 continue;
               }
-              await publishPredecessorExit("team", io.member, io.status, "herdr");
+              await publishPredecessorExit("team", io.member, io.status, "rex");
               if (before !== "gone") expected.push({ identity, field: "process", from: before, to: "gone" });
               expect(actual()).toEqual(expected);
             } finally { io.publishingExit = false; }

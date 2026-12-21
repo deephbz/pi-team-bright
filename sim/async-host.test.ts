@@ -10,10 +10,10 @@ describe("bounded host operations", () => {
       world.createActor("lead");
       let effects = 0;
       let outcome: ExecOutcome | undefined;
-      world.exec.register("herdr", () => { effects++; return { stdout: "done", stderr: "", status: 0 }; });
-      world.faults.set("herdr", { source: "herdr", mode: "slow" });
+      world.exec.register("rex", () => { effects++; return { stdout: "done", stderr: "", status: 0 }; });
+      world.faults.set("carrier", { source: "carrier", mode: "slow" });
       world.enqueue("lead", "call", async () => {
-        outcome = await hostEnv().exec.run("herdr", [], { timeoutMs: 10 });
+        outcome = await hostEnv().exec.run("rex", [], { timeoutMs: 10 });
         expect(hostEnv().process.env.PI_AGENT_NAME).toBe("team-lead");
       });
       await world.drain();

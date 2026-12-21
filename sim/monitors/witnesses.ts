@@ -50,19 +50,19 @@ export function s3CrashBeforeRecordWitness(history: readonly HistoryEntry[]): Wi
   return absent();
 }
 
-/** S4 (sometimes): a Herdr fault is active while an `ensure_worker` call is outstanding. */
-export function s4HerdrLossInLaunchWitness(history: readonly HistoryEntry[]): WitnessVerdict {
+/** S4 (sometimes): a carrier fault is active while an `ensure_worker` call is outstanding. */
+export function s4CarrierLossInLaunchWitness(history: readonly HistoryEntry[]): WitnessVerdict {
   const calls = ofKind(history, "tool.call").filter(entry => entry.name === "ensure_worker");
   if (!calls.length) return witnessNotApplicable("ensure_worker calls");
   const results = ofKind(history, "tool.result");
-  const faults = ofKind(history, "fault.set").filter(entry => entry.fault.source === "herdr");
+  const faults = ofKind(history, "fault.set").filter(entry => entry.fault.source === "carrier");
   for (const fault of faults) {
     const call = calls.find(entry => {
       if (entry.sequence >= fault.sequence) return false;
       const result = results.find(item => item.callId === entry.callId);
       return !result || result.sequence > fault.sequence;
     });
-    if (call) return witnessed(fault.sequence, `herdr fault during ensure_worker ${call.callId}`);
+    if (call) return witnessed(fault.sequence, `carrier fault during ensure_worker ${call.callId}`);
   }
   return absent();
 }

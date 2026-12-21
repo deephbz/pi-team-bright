@@ -1,5 +1,5 @@
 {
- "provenance": "Captured from a real replay of the bound-pi-dead base trace (seed 42) with these lead steps: task_graph_apply creates Task work for w1; team_sync snapshot; task_update (current_context note) by the lead; team_sync updates. Steps keep the replay history facts for sequences 85-579 that P8 reads: journal rows 1-8, the snapshot entry (365), the task_update result (372), and the updates entry (579). Only the replay history was recorded; the trace was not edited.",
+ "provenance": "Captured from a real replay of the bound-pi-dead base trace (seed 42) with these lead steps: task_graph_apply creates Task work for w1; team_sync snapshot; task_update (current_context note) by the lead; team_sync updates. Steps keep the replay history facts for sequences 85-579 that P8 reads: journal rows 1-8, the snapshot entry (365), the task_update result (372), and the updates entry (579). Only the replay history was recorded; the trace was not edited. After the Herdr carrier was removed, the carrier evidence name herdr_panes was renamed to rex_panes, the name the Rex fake gives the same evidence (<backend>_panes); P8 does not read it. Nothing else changed.",
  "steps": [
   {
    "sequence": 85,
@@ -294,7 +294,7 @@
        "observedAt": 1700000004351.632,
        "paneId": "pane-1",
        "terminalTarget": {
-        "backend": "herdr",
+        "backend": "rex",
         "kind": "pane",
         "targetId": "pane-1"
        },
@@ -365,7 +365,7 @@
        "observedAt": 1700000000000,
        "paneId": "pane-1",
        "terminalTarget": {
-        "backend": "herdr",
+        "backend": "rex",
         "kind": "pane",
         "targetId": "pane-1"
        },
@@ -436,7 +436,7 @@
        "observedAt": 1700000004351.632,
        "paneId": "pane-1",
        "terminalTarget": {
-        "backend": "herdr",
+        "backend": "rex",
         "kind": "pane",
         "targetId": "pane-1"
        },
@@ -501,13 +501,13 @@
        "from": "unknown",
        "to": "present",
        "cause": {
-        "source": "herdr_panes",
+        "source": "rex_panes",
         "fact": "present"
        },
        "observedAt": 1700000004351.632,
        "paneId": "pane-1",
        "terminalTarget": {
-        "backend": "herdr",
+        "backend": "rex",
         "kind": "pane",
         "targetId": "pane-1"
        },
@@ -528,7 +528,7 @@
        "bootId": "boot-1"
       },
       "cause": {
-       "source": "herdr_panes",
+       "source": "rex_panes",
        "fact": "present"
       },
       "paneId": "pane-1",
@@ -567,7 +567,7 @@
       "content": [
        {
         "type": "text",
-        "text": "team_sync updates, events 4-8. Handle the changes, then end your turn to wait.\n{\"kind\":\"updates\",\"team_changes\":[],\"worker_changes\":[{\"worker\":\"w1\",\"scope\":\"text-1\",\"kind\":\"carrier\",\"text\":\"Worker w1: binding bound; membership: bound; pane pane-1; suspectedHumanStop=false; nextActionHint=wait; nonterminalTaskIds=work.\"},{\"worker\":\"w1\",\"scope\":\"text-1\",\"kind\":\"carrier\",\"text\":\"Worker w1: launch started; launch: agent_start_accepted; pane pane-1; suspectedHumanStop=false; nextActionHint=wait; nonterminalTaskIds=work.\"},{\"worker\":\"w1\",\"scope\":\"text-1\",\"kind\":\"carrier\",\"text\":\"Worker w1: process live; process_generation: live; pane pane-1; suspectedHumanStop=false; nextActionHint=wait; nonterminalTaskIds=work.\"},{\"worker\":\"w1\",\"scope\":\"text-1\",\"kind\":\"carrier\",\"text\":\"Worker w1: terminal present; herdr_panes: present; pane pane-1; suspectedHumanStop=false; nextActionHint=wait; nonterminalTaskIds=work.\"}],\"task_changes\":[{\"task_id\":\"work\",\"change_kinds\":[\"progress\"],\"journal_entries\":[{\"id\":\"task-event-4\",\"at\":\"2023-11-14T22:13:21.000Z\",\"actor\":\"team-lead\",\"kind\":\"note\",\"text\":\"Captured progress note\"}],\"current\":{\"id\":\"work\",\"title\":\"Capture work\",\"goal\":\"Show the wire\",\"assignee\":\"w1\",\"needs\":[],\"status\":\"ready\",\"state\":{\"kind\":\"ready\"},\"current_context\":\"Captured progress note\",\"version\":\"v_eb73a85dce183af5\",\"activation_key\":\"ab2006d74b4b0889d3c68fa0e7e2748da38eb5e32323905a2dd91120363dcb70\",\"attempts_started\":0,\"relations\":[],\"dependency_state\":{\"kind\":\"ready\",\"active_blocker_ids\":[]}}}],\"alerts\":[]}"
+        "text": "team_sync updates, events 4-8. Handle the changes, then end your turn to wait.\n{\"kind\":\"updates\",\"team_changes\":[],\"worker_changes\":[{\"worker\":\"w1\",\"scope\":\"text-1\",\"kind\":\"carrier\",\"text\":\"Worker w1: binding bound; membership: bound; pane pane-1; suspectedHumanStop=false; nextActionHint=wait; nonterminalTaskIds=work.\"},{\"worker\":\"w1\",\"scope\":\"text-1\",\"kind\":\"carrier\",\"text\":\"Worker w1: launch started; launch: agent_start_accepted; pane pane-1; suspectedHumanStop=false; nextActionHint=wait; nonterminalTaskIds=work.\"},{\"worker\":\"w1\",\"scope\":\"text-1\",\"kind\":\"carrier\",\"text\":\"Worker w1: process live; process_generation: live; pane pane-1; suspectedHumanStop=false; nextActionHint=wait; nonterminalTaskIds=work.\"},{\"worker\":\"w1\",\"scope\":\"text-1\",\"kind\":\"carrier\",\"text\":\"Worker w1: terminal present; rex_panes: present; pane pane-1; suspectedHumanStop=false; nextActionHint=wait; nonterminalTaskIds=work.\"}],\"task_changes\":[{\"task_id\":\"work\",\"change_kinds\":[\"progress\"],\"journal_entries\":[{\"id\":\"task-event-4\",\"at\":\"2023-11-14T22:13:21.000Z\",\"actor\":\"team-lead\",\"kind\":\"note\",\"text\":\"Captured progress note\"}],\"current\":{\"id\":\"work\",\"title\":\"Capture work\",\"goal\":\"Show the wire\",\"assignee\":\"w1\",\"needs\":[],\"status\":\"ready\",\"state\":{\"kind\":\"ready\"},\"current_context\":\"Captured progress note\",\"version\":\"v_eb73a85dce183af5\",\"activation_key\":\"ab2006d74b4b0889d3c68fa0e7e2748da38eb5e32323905a2dd91120363dcb70\",\"attempts_started\":0,\"relations\":[],\"dependency_state\":{\"kind\":\"ready\",\"active_blocker_ids\":[]}}}],\"alerts\":[]}"
        }
       ],
       "details": {
@@ -596,7 +596,7 @@
          "worker": "w1",
          "scope": "text-1",
          "kind": "carrier",
-         "text": "Worker w1: terminal present; herdr_panes: present; pane pane-1; suspectedHumanStop=false; nextActionHint=wait; nonterminalTaskIds=work."
+         "text": "Worker w1: terminal present; rex_panes: present; pane pane-1; suspectedHumanStop=false; nextActionHint=wait; nonterminalTaskIds=work."
         }
        ],
        "task_changes": [

@@ -55,6 +55,13 @@ For example, a builder implements and repairs; a verifier checks independently.
 Their scopes stay stable while their assigned Tasks change. Reuse the recorded
 Worker name and exact scope with `ensure_worker`; put new work in Tasks, not scope.
 A launch receipt proves carrier setup, not that the Worker has accepted work.
+Rex is the Worker carrier: each Worker runs in its own Rex block, joined to its
+Session through the `pi-hc-control` descriptor. No Worker survives a Rex server
+restart; after one, call `ensure_worker` for each Worker that still has work. A
+restored restart brings each block back with a plain `pi --session` and no
+Worker flags: close that Pi first, or the new start puts a second Pi on the same
+Session file. A restart without restore (a Rex upgrade, `--restore=false`,
+`stop --discard`) ends the blocks.
 
 ## Lead: delegate facts, keep opinions
 

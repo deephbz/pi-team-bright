@@ -1,6 +1,6 @@
 import type { WorldTrace } from "./trace-format";
 
-/** Workers that fit the simulated 24-column Worker region before Herdr geometry refuses a spawn. */
+/** Workers that fit the simulated 24-column Worker region before Rex geometry refuses a spawn. */
 export const WEDGE_FILLED = 16;
 
 /**

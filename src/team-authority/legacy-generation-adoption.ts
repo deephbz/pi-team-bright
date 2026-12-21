@@ -1,7 +1,5 @@
-import { herdrPiSessionPath } from "../adapters/herdr-session";
 import { readProcessGeneration } from "../env/async-process-generation";
-import { herdrCarrierName } from "../adapters/herdr-adapter";
-import { herdrList } from "../carrier-observation";
+import { RexObservationSource } from "../carrier-sources";
 import { currentMembership, withCurrentMembershipLease } from "../utils/teams";
 import { readRuntimeStatus, writeRuntimeStatus } from "../utils/runtime";
 
@@ -13,9 +11,11 @@ export async function adoptLegacyGeneration(teamName: string, worker: string, ex
   if (!status?.pid || status.osBirthToken || status.lastStop || status.membershipId !== expectedMembershipId) return false;
   const before = await readProcessGeneration(status.pid);
   if (before.kind !== "found") return false;
-  const agents = await herdrList("agent").catch(() => undefined);
   const pane = member.terminalTarget?.targetId ?? member.tmuxPaneId;
-  if (!agents?.some(row => row.name === herdrCarrierName(teamName, worker) && row.pane_id === pane && herdrPiSessionPath(row.agent_session) === member.sessionFile)) return false;
+  // Only a Rex block can prove the Worker's own Session (descriptor or resume record).
+  if (member.terminalTarget?.backend !== "rex" || !pane) return false;
+  const sample = await new RexObservationSource().observe(teamName, [{ worker, targetId: pane, sessionFile: member.sessionFile }]).catch(() => undefined);
+  if (!sample?.agents?.has(pane)) return false;
   return withCurrentMembershipLease(teamName, expectedMembershipId, async current => {
     const latest = await readRuntimeStatus(teamName, worker);
     if (current.sessionFile !== member.sessionFile || (current.terminalTarget?.targetId ?? current.tmuxPaneId) !== pane || !latest || latest.pid !== status.pid || latest.startedAt !== status.startedAt

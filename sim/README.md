@@ -14,14 +14,14 @@ Earlier baseline and integration measurements below describe earlier trials.
 WorldTrace + ReplayReceipt -> real extension tools/events
                           -> SimWorld -> single Scheduler -> Entropy log
                                       -> isolated real HOME
-                                      -> process / Herdr wire fakes
+                                      -> process / Rex wire fakes
 ```
 
 Run `npx vitest run sim --reporter=verbose` and `npm run typecheck`.
 Run the bounded campaign with
 `npx vitest run --config vitest.exhaustive.config.ts sim/campaign.test.ts`.
 Set `PI_SIM_RECORD_CAMPAIGN=1` to write `results/current-campaign.json`.
-No provider or real Herdr process runs in these lanes.
+No provider or real Rex server runs in these lanes.
 
 ## Runtime boundary
 
@@ -62,10 +62,13 @@ The generated campaign covers that failure class only. It does not establish
 all P/M/E properties. The campaign takes about 34 seconds and runs in the
 exhaustive lane.
 
-A1–A6 cite probe fixtures for Pi 0.83.0 and Herdr 0.9.3. They establish only the
-recorded paths and bounds. A8 is inconclusive. A7 and A9 cite Linux host probes on the production
-modules; A9 also covers macOS. Both cover process crash only.
-Pane geometry and pane-close process-tree effects remain advisory.
+`assumptions.ts` maps each assumption to its fixture. A1, A2, A6 and A8 cite
+real-Rex probes recorded with Pi 1.9.0 and Rex 1.0.1
+(`scripts/probes/rex-carrier.mjs`). A3–A5 cite Pi 0.83.0 session probes. Each
+fixture establishes only its recorded paths and bounds. A7 and A9 cite Linux
+host probes on the production modules; A9 also covers macOS. Both cover
+process crash only. Block geometry, block-close process-tree effects and a
+resume record before the first turn remain advisory.
 
 The queue benchmark excludes module loading and real fs. Baseline tests also
 print per-1000-operation wall time with both costs included. The last focused
@@ -77,9 +80,10 @@ The integrated default lane passed 1225 tests with 530 expected failures and
 three skips. Both exhaustive simulator tests passed. Typecheck passed.
 Expected failures in other lanes do not prove the v3.1 properties.
 
-`host-calls.base.json` records 331 direct-host candidates on the original base
-`a992f086017b8924c5c448456573c16452ca655d`. Regenerate an inventory with
-`npx ts-node sim/host-call-audit.ts`. C0's executable residual allowlist lives in
+`host-calls.base.json` records 29 direct-host candidates at base `1fec2ad`.
+The original inventory of 331 candidates at `a992f086` is recoverable with
+`git show 0de9d18:sim/host-calls.base.json`. Regenerate the inventory with
+`npx tsx sim/host-call-audit.ts > sim/host-calls.base.json`. C0's executable residual allowlist lives in
 `test/host-env-seam.test.ts`. Diagnostic duration measurements remain
 nondeterministic and are not decision inputs.
 
@@ -158,7 +162,7 @@ and assumption classifications are recorded in the result.
 Use `npx vitest run --config vitest.exhaustive.config.ts sim/v31-receipts.test.ts`
 to verify the persisted counterexamples without rerunning the campaign.
 
-Runner `sim-c1/5` adds delayed Herdr and generation-source completion and a
+Runner `sim-c1/5` adds delayed carrier and generation-source completion and a
 journal `commit_then_error` fault. The latter throws after the real journal
 file descriptor completes `fsyncSync`; accepted bytes remain readable. Delayed
 generation reads return the captured sample, so later death or PID reuse can

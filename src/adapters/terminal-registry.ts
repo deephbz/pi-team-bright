@@ -1,6 +1,6 @@
 import { hostEnv, type HostEnv } from "../env/host-env";
 import type { SynchronousTerminalAdapter, TerminalAdapter, SpawnOptions } from "../utils/terminal-adapter";
-import { HerdrAdapter } from "./herdr-adapter";
+import { RexAdapter } from "./rex-adapter";
 import { TmuxAdapter } from "./tmux-adapter";
 import { ZellijAdapter } from "./zellij-adapter";
 import { CmuxAdapter } from "./cmux-adapter";
@@ -10,7 +10,7 @@ import { WindowsAdapter } from "./windows-adapter";
 
 /**
  * Preserve one-stage backends: their process starts during prepare. Target CAS
- * fences Herdr launches only. These Promise methods do not make synchronous
+ * fences two-stage (Rex) launches only. These Promise methods do not make synchronous
  * backend internals nonblocking.
  */
 function normalize(backend: SynchronousTerminalAdapter): TerminalAdapter {
@@ -43,8 +43,8 @@ function adapters(): TerminalAdapter[] {
   const env = hostEnv();
   const existing = actorAdapters.get(env);
   if (existing) return existing;
-  // Pane-local Herdr identity wins over inherited nested tmux variables.
-  const created = [new HerdrAdapter(), ...[
+  // Rex is the default carrier when REX_BLOCK is set.
+  const created = [new RexAdapter(), ...[
     new TmuxAdapter(), new ZellijAdapter(), new CmuxAdapter(),
     new Iterm2Adapter(), new WezTermAdapter(), new WindowsAdapter(),
   ].map(normalize)];
@@ -64,6 +64,8 @@ export async function getTerminalAdapter(): Promise<TerminalAdapter | null> {
   if (pending) return pending;
   const read = Promise.resolve().then(async () => {
     for (const adapter of adapters()) {
+      // Without Rex identity, skip Rex without a turn of the event loop.
+      if (adapter instanceof RexAdapter && !adapter.hasIdentity()) continue;
       if (await adapter.detect()) {
         if (pendingAdapters.get(env) === read) cachedAdapters.set(env, adapter);
         return adapter;

@@ -1,52 +1,30 @@
 {
-  "assumption": "herdr agent list omits non-agent terminals.",
+  "assumption": "A new Rex shell block reports no Pi program status; its shell owns the foreground.",
   "verdict": "holds",
   "command": [
-    "herdr workspace create --no-focus --cwd <SANDBOX>/project",
-    "herdr pane process-info --pane wCZ:p1",
-    "herdr agent list"
+    "rex new <probe> -c <SANDBOX> --json",
+    "rex block call -b <block> process",
+    "rex block call -b <block> program_status"
   ],
   "observed": {
     "environment": {
-      "date": "2026-10-12T15:40:30.372Z",
+      "date": "2026-12-14T13:55:35.430Z",
       "platform": "darwin",
       "arch": "arm64",
-      "node": "v25.6.0",
-      "pi": "0.83.0",
-      "base": "a992f086017b8924c5c448456573c16452ca655d",
-      "herdr": "herdr 0.9.3"
+      "node": "v24.22.1",
+      "pi": "1.9.0",
+      "rex": "1.0.1 api 31",
+      "base": "1fec2ad2d52051872c2b83294f2a6274081f0291"
     },
-    "paneId": "wCZ:p1",
-    "workspaceId": "wCZ",
-    "shell": {
-      "process_info": {
-        "foreground_process_group_id": 63284,
-        "foreground_processes": [
-          {
-            "argv": [
-              "-zsh"
-            ],
-            "argv0": "zsh",
-            "cmdline": "-zsh",
-            "cwd": "<SANDBOX>/project",
-            "name": "zsh",
-            "pid": 63284
-          }
-        ],
-        "pane_id": "wCZ:p1",
-        "shell_pid": 63284
+    "block": "block:00000000-0000-4000-8000-000000000001",
+    "process": {
+      "foreground": {
+        "argv0": "-zsh",
+        "name": "zsh",
+        "pid": 19084
       },
-      "type": "pane_process_info"
+      "shellOwnsForeground": true
     },
-    "list": {
-      "type": "agent_list",
-      "totalAgentCount": 26,
-      "agents": []
-    },
-    "cleanup": {
-      "workspaceId": "wCZ",
-      "workspaceGone": true,
-      "ownedPanesClosed": true
-    }
+    "programStatus": []
   }
 }

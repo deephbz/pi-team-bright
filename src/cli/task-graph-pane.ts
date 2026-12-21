@@ -77,6 +77,6 @@ if (!sourcePath || !path.isAbsolute(sourcePath)) {
 
   terminal.setTitle(`Task graph: ${source.team_name}`);
   tui.start();
-  // The lifecycle canary waits for this fixed signal through Herdr output.
+  // The lifecycle canary waits for this fixed signal through carrier output.
   process.stderr.write(`Task graph ready · ${source.team_name} · ${source.nodes.length} tasks\n`);
 }

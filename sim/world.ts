@@ -8,7 +8,7 @@ import type { Fault } from "./trace-format";
 import { Entropy, type Choice } from "./entropy";
 import { Scheduler } from "./scheduler";
 import { generationKey, ProcessTable } from "./process-table";
-import { ExecRouter, HerdrFake } from "./herdr";
+import { ExecRouter, RexFake, SIM_REX_SERVER } from "./rex";
 import { createSimulatedDurableFileSystem, HostGuard } from "./host-guard";
 import { assumptionEvidence, type FakeEvidence } from "./assumptions";
 
@@ -23,8 +23,8 @@ export class SimWorld {
   readonly entropy: Entropy;
   readonly scheduler: Scheduler;
   readonly processes = new ProcessTable();
-  readonly herdr = new HerdrFake(this.processes, pid => this.killPid(pid));
-  readonly exec = new ExecRouter(this.herdr);
+  readonly carrier = new RexFake(this.processes, pid => this.killPid(pid));
+  readonly exec = new ExecRouter(this.carrier);
   readonly guard: HostGuard;
   readonly envs = new Map<string, HostEnv>();
   readonly faults = new Map<Fault["source"], Fault>();
@@ -71,7 +71,7 @@ export class SimWorld {
       ...(process.processKind === "worker_pi" ? { processKind: process.processKind, membershipId: process.membershipId } : { processKind: process.processKind }),
       generation: { pid: process.pid, bootId: process.bootId, osBirthToken: process.osBirthToken },
     } });
-    this.herdr.onPane = (kind, pane) => this.record({ kind, pane: { paneId: pane.id, shellPid: pane.shellPid, agentPid: pane.agentPid } });
+    this.carrier.onPane = (kind, pane) => this.record({ kind, pane: { paneId: pane.id, shellPid: pane.shellPid, agentPid: pane.agentPid } });
     this.scheduler.onBoundary = (phase, operation) => {
       if (phase === "end") this.observer.sample();
       this.record({ kind: phase === "begin" ? "step.begin" : "step.end", operationId: operation.id, label: operation.label,
@@ -100,7 +100,7 @@ export class SimWorld {
           PI_CODING_AGENT_DIR: path.join(this.workspace.home, ".pi", "agent"),
           PI_TEAMS_SESSION_ROOT: path.join(this.workspace.home, ".pi", "teams"),
           PI_AGENT_NAME: actor === "lead" ? "team-lead" : actor,
-          HERDR_ENV: "1", HERDR_PANE_ID: `pane:${actor}`, HERDR_TAB_ID: "tab-1", HERDR_WORKSPACE_ID: "workspace-1",
+          REX_BLOCK: `pane:${actor}`, REX_SERVER: SIM_REX_SERVER, REX_BIN: "/synthetic/bin/rex",
           ...variables,
         },
         pidExists: pid => this.processes.exists(pid),
@@ -133,8 +133,8 @@ export class SimWorld {
       watch: { watchDirectory: (directory, listener) => this.watch(actor, directory, listener) },
     };
     this.envs.set(actor, env);
-    const paneId = env.process.env.HERDR_PANE_ID!;
-    const pane = this.herdr.panes.get(paneId) ?? this.herdr.spawn(paneId);
+    const paneId = env.process.env.REX_BLOCK!;
+    const pane = this.carrier.panes.get(paneId) ?? this.carrier.spawn(paneId);
     process.parentPid = pane.shellPid;
     pane.agentPid = process.pid;
     pane.agentBootId = process.bootId;
@@ -215,11 +215,11 @@ export class SimWorld {
   }
   private execute(command: string, args: readonly string[]) {
     const binary = path.basename(command);
-    if (binary === "herdr" && this.faults.get("herdr")?.mode === "slow") this.scheduler.advance(100); // S-sync-block
-    if (binary === "herdr" && args[0] === "agent" && args[1] === "start") {
-      const fault = this.faults.get("herdr.start");
-      if (fault?.mode === "timeout") this.scheduler.advance(300000); // S-sync-block baseline readiness wait.
-      if (fault) return { status: 1, stdout: JSON.stringify({ error: { code: fault.mode === "refused" ? "start_refused" : fault.mode, message: "injected start fault" } }), stderr: "" };
+    if (binary === "rex" && this.faults.get("carrier")?.mode === "slow") this.scheduler.advance(100); // S-sync-block
+    // A start refusal is decisive only before the Pi line is typed: the shell-readiness read fails.
+    const startFault = this.faults.get("carrier.start");
+    if (binary === "rex" && startFault && startFault.mode !== "timeout" && args[3] === "block" && args[4] === "call" && args[7] === "process") {
+      return { status: 2, stdout: "", stderr: `error: injected start fault ${startFault.mode}` };
     }
     return this.exec.runSync(command, args);
   }
@@ -248,7 +248,7 @@ export class SimWorld {
         this.enqueue(actor, "exec.effect", () => {
           try {
             // The effect may precede a timeout or abort. Neither outcome proves no effect.
-            const startTimeout = path.basename(command) === "herdr" && args[0] === "agent" && args[1] === "start" && this.faults.get("herdr.start")?.mode === "timeout";
+            const startTimeout = path.basename(command) === "rex" && args[3] === "send-key" && args.includes("enter") && this.faults.get("carrier.start")?.mode === "timeout";
             if (startTimeout) {
               if (this.entropy.choose("fault.start.timeout.effect", 2) === 1) {
                 const result = this.exec.runSync(command, args);
@@ -258,12 +258,12 @@ export class SimWorld {
             }
             // Slow async calls delay completion without freezing other actors.
             const binary = path.basename(command);
-            const slow = binary === "herdr" && this.faults.get(binary)?.mode === "slow";
+            const slow = binary === "rex" && this.faults.get("carrier")?.mode === "slow";
             const result = slow ? this.exec.runSync(command, args) : this.execute(command, args);
             effect = { kind: "exited", ...result };
             this.record({ kind: "exec.effect", actor: actorRef(actor), callId, result });
-            const herdrFault = this.faults.get("herdr");
-            const delay = slow ? (binary === "herdr" && herdrFault?.source === "herdr" ? herdrFault.delayMs ?? 100 : 100) : 0;
+            const carrierFault = this.faults.get("carrier");
+            const delay = slow ? (carrierFault?.source === "carrier" ? carrierFault.delayMs ?? 100 : 100) : 0;
             this.enqueue(actor, "exec.completion", () => finish(effect!), delay);
           } catch (error) {
             if (!settled) {

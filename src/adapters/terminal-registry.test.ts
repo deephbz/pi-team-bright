@@ -9,20 +9,21 @@ afterEach(() => {
 });
 
 describe("terminal backend detection precedence", () => {
-  it("selects the visible Herdr pane before inherited nested tmux identity", async () => {
-    vi.stubEnv("HERDR_ENV", "1");
-    vi.stubEnv("HERDR_PANE_ID", "w4:p6");
-    vi.stubEnv("HERDR_TAB_ID", "w4:t4");
+  it("falls back to tmux when Rex block identity isn't usable", async () => {
+    vi.stubEnv("REX_SERVER", "unix:///synthetic/rex/server.sock");
+    vi.stubEnv("REX_BLOCK", "");
     vi.stubEnv("TMUX", "/tmp/tmux/default,1,0");
-    vi.spyOn(nodeHostEnv.exec, "run").mockResolvedValue({ kind: "exited", stdout: "status: running", stderr: "", status: 0 });
+    const run = vi.spyOn(nodeHostEnv.exec, "run");
 
-    expect((await getTerminalAdapter())?.name).toBe("herdr");
+    expect((await getTerminalAdapter())?.name).toBe("tmux");
+    expect(run.mock.calls.some(call => String(call[0]).includes("rex"))).toBe(false);
   });
 
-  it("falls back to tmux when Herdr pane identity isn't usable", async () => {
+  it("ignores Herdr pane identity: Herdr is no longer a carrier", async () => {
+    vi.stubEnv("REX_SERVER", "");
+    vi.stubEnv("REX_BLOCK", "");
     vi.stubEnv("HERDR_ENV", "1");
-    vi.stubEnv("HERDR_PANE_ID", "");
-    vi.stubEnv("HERDR_TAB_ID", "w4:t4");
+    vi.stubEnv("HERDR_PANE_ID", "synthetic-pane");
     vi.stubEnv("TMUX", "/tmp/tmux/default,1,0");
 
     expect((await getTerminalAdapter())?.name).toBe("tmux");

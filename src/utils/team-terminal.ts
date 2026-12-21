@@ -30,10 +30,10 @@ export async function terminalForTeam(config: TeamConfig): Promise<TerminalAdapt
 export async function currentTerminalForTeam(config: TeamConfig): Promise<TerminalAdapter> {
   const terminal = await terminalForTeam(config);
   if (!config.terminalBackend) return terminal;
-  if (config.terminalBackend === "herdr") {
+  if (config.terminalBackend === "rex") {
     const env = hostEnv().process.env;
-    if (env.HERDR_ENV !== "1" || !env.HERDR_PANE_ID || !env.HERDR_TAB_ID || !terminal.isDirectCarrier()) throw new Error("Herdr launch requires a direct pane-local Team carrier.");
-    // Placement proves the target. No server detection precedes it.
+    if (!env.REX_BLOCK || !env.REX_SERVER || !terminal.isDirectCarrier()) throw new Error("Rex launch requires a direct block-local Team carrier (REX_BLOCK and REX_SERVER, no nested multiplexer).");
+    // Placement reads the leader block's layout, which proves the server and the target.
     return terminal;
   }
   const current = await getTerminalAdapter();

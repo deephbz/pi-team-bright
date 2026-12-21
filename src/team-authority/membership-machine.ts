@@ -37,7 +37,7 @@ export type MembershipState =
   | { kind: "bound"; sessionFile: string; launch?: LaunchFence; target?: MembershipTarget };
 
 /**
- * How the Team's terminal backend starts a process. A two-stage backend (Herdr)
+ * How the Team's terminal backend starts a process. A two-stage backend (Rex)
  * records the target before it starts the process. A one-stage backend starts
  * the process inside prepare, before the target write.
  */

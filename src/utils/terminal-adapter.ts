@@ -51,6 +51,12 @@ export interface TerminalAdapter {
   kill(paneId: string): Promise<void>;
   /** Only decisive absence returns false; unavailable evidence throws. */
   isAlive(paneId: string): Promise<boolean>;
+  /**
+   * The target that runs this Worker now, for carriers that can replace a
+   * target while its process lives on (a Rex move is close + create). Null
+   * only when neither the recorded target nor a Session-named target lives.
+   */
+  resolveTarget?(targetId: string, sessionFile: string | undefined): Promise<string | null>;
   setTitle(title: string): void;
   supportsWindows(): boolean;
   killWindow(windowId: string): Promise<void>;
@@ -233,7 +239,7 @@ export function powershellCommand(options: SpawnOptions): string {
   return `${env ? `${env}; ` : ""}Set-Location -LiteralPath ${powershellQuote(options.cwd)}; ${argv}`;
 }
 
-/** Only Herdr records the target before it starts the process; other backends start it in prepare. */
+/** Rex records the target before they start the process; other backends start it in prepare. */
 export function carrierLaunchKind(backend: string | undefined): import("../team-authority/membership-machine").CarrierLaunchKind {
-  return backend === "herdr" ? "two_stage" : "one_stage";
+  return backend === "rex" ? "two_stage" : "one_stage";
 }

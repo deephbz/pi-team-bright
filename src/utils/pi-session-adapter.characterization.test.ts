@@ -134,12 +134,12 @@ afterEach(() => {
 });
 
 describe("registered Pi Session adapter characterization", () => {
-  it("does no Herdr I/O at registration and fences shutdown during async startup detection", async () => {
+  it("does no carrier I/O at registration and fences shutdown during async startup detection", async () => {
     let finish!: (outcome: import("../env/host-env").ExecOutcome) => void;
     const run = vi.fn(() => new Promise<import("../env/host-env").ExecOutcome>(resolve => { finish = resolve; }));
     const runSync = vi.fn(() => { throw new Error("synchronous detection reached"); });
     const env = { ...nodeHostEnv, process: { ...nodeHostEnv.process, env: { ...nodeHostEnv.process.env,
-      HERDR_ENV: "1", HERDR_PANE_ID: "synthetic-pane", HERDR_TAB_ID: "synthetic-tab", PI_TEAM_NAME: "", PI_AGENT_NAME: "" } },
+      REX_BIN: "/synthetic/bin/rex", REX_SERVER: "unix:///synthetic/rex/server.sock", REX_BLOCK: "block:synthetic", TMUX: "", PI_TEAM_NAME: "", PI_AGENT_NAME: "" } },
       exec: { run, runSync } };
     await runWithHostEnv(env, async () => {
       const harness = extension();

@@ -21,8 +21,14 @@ of these conditions:
    Pi process.
 3. Every current Worker Membership has an exact runtime generation whose PID is
    absent. Only an `ESRCH` process probe proves PID absence.
-4. Every recorded Worker terminal target is absent. For Herdr, start with
-   `herdr agent list`, then query each exact pane with `herdr pane get`.
+4. Every recorded Worker terminal target is absent. For Rex, run
+   `rex block inspect <block> --json` with the Team's `REX_SERVER` for each
+   recorded block; only exit status 3 (not found) proves absence. Then check
+   the `pi-hc-control` descriptors: no descriptor for a current Worker Session
+   may name a live block, because Rex can move a Worker to a new block. After a
+   restored Rex restart, a recorded block is live again and holds a plain
+   `pi --session` without Worker flags. That block is not absent: with owner
+   approval, close it first, then repeat this check.
 5. No evidence suggests that another process or terminal still owns a current
    Membership.
 

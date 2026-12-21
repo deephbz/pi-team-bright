@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { afterEach, expect, it, vi } from "vitest";
 import * as teams from "../utils/teams";
 import { configPath, teamDir } from "../utils/paths";
-import { HerdrAdapter } from "../adapters/herdr-adapter";
+import { RexAdapter } from "../adapters/rex-adapter";
 import type { Member } from "./contracts";
 import { TeamLifecycleService } from "./team-lifecycle-service";
 import { WorkerLaunchBridge } from "./worker-launch-bridge";
@@ -17,16 +17,16 @@ vi.mock("../utils/team-terminal", () => ({
   terminalForTeam: async () => terminal,
   assertTargetSupportedByTerminal: () => undefined,
 }));
-const terminal = new HerdrAdapter();
-const GEOMETRY = "Insufficient Herdr pane geometry for another Worker";
+const terminal = new RexAdapter();
+const GEOMETRY = "Insufficient Rex block geometry for another Worker";
 const created: string[] = [];
 afterEach(() => { vi.restoreAllMocks(); for (const name of created.splice(0)) fs.rmSync(teamDir(name), { recursive: true, force: true }); });
 
 async function fixture(extra: Member[] = []) {
   const name = `membership-wedge-${process.pid}-${created.length}-${Date.now()}`; created.push(name);
   const config = await teams.createTeam(name, "/fixture/lead.jsonl", "lead");
-  const members = config.members.map(m => m.agentType === "lead" ? { ...m, terminalTarget: { backend: "herdr" as const, kind: "pane" as const, targetId: "leader" } } : m);
-  writeJsonFixture(configPath(name), { ...config, terminalBackend: "herdr", members: [...members, ...extra] });
+  const members = config.members.map(m => m.agentType === "lead" ? { ...m, terminalTarget: { backend: "rex" as const, kind: "pane" as const, targetId: "leader" } } : m);
+  writeJsonFixture(configPath(name), { ...config, terminalBackend: "rex", members: [...members, ...extra] });
   const bridge = new WorkerLaunchBridge({ buildWorkerArgv: () => ["pi"], workerAggregate: () => ({ projectTrusted: false }),
     lifecyclePublication: { readEventCursor: () => "0", recordWorkerPrepared: async () => ({ cursor: "1" }), observeWorkerStartup: vi.fn() } as any });
   const lifecycle = new TeamLifecycleService({
@@ -42,11 +42,11 @@ const teammates = async (team: string) => (await teams.readConfig(team)).members
 it("writes nothing when placement refuses a new Worker", async () => {
   const f = await fixture([worker("old", { sessionFile: "/fixture/old.jsonl" })]);
   const before = await teammates(f.name);
-  await expect(f.bridge.ensureWorker(f.request("worker"))).rejects.toThrow(/old has no exact herdr pane target/);
+  await expect(f.bridge.ensureWorker(f.request("worker"))).rejects.toThrow(/old has no exact rex pane target/);
   expect(await teammates(f.name)).toEqual(before);
 });
 
-it("refuses a launch that failed before Herdr started Pi, then stops it and spawns past it", async () => {
+it("refuses a launch that failed before Rex started Pi, then stops it and spawns past it", async () => {
   const f = await fixture();
   vi.spyOn(terminal, "prepareSpawn").mockRejectedValueOnce(new Error(GEOMETRY));
   const start = vi.spyOn(terminal, "startPrepared").mockResolvedValue({ state: "started", fact: "carrier_start_accepted" });
@@ -68,7 +68,7 @@ it("refuses a launch that failed before Herdr started Pi, then stops it and spaw
   expect((await teams.readConfig(f.name)).members.find(m => m.name === "worker")).toMatchObject({ isActive: false });
 });
 
-it("retries an expired unstarted Herdr launch and keeps a fresh one pending", async () => {
+it("retries an expired unstarted Rex launch and keeps a fresh one pending", async () => {
   const requestedAt = Date.now() - 16000;
   const f = await fixture([worker("worker", { pendingLaunchId: "L1", launch: { launchId: "L1", state: "requested", requestedAt } })]);
   vi.spyOn(terminal, "prepareSpawn").mockResolvedValue("retry-pane");
@@ -85,7 +85,7 @@ it("retries an expired unstarted Herdr launch and keeps a fresh one pending", as
 });
 
 // The seven live wedge records were requested or unknown, not refused.
-it.each(["requested", "unknown"] as const)("stops a target-less %s Herdr launch without a terminal kill", async state => {
+it.each(["requested", "unknown"] as const)("stops a target-less %s Rex launch without a terminal kill", async state => {
   const f = await fixture([worker("worker", { pendingLaunchId: "L1", launch: { launchId: "L1", state, requestedAt: Date.now() } })]);
   const kill = vi.spyOn(terminal, "kill");
   expect(await f.lifecycle.stopWorker(f.name, "worker")).toEqual({ kind: "stopped", worker: "worker" });

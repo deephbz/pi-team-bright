@@ -25,7 +25,7 @@ function fixture(lifecycle: ModelToolLifecycle = { stopWorker: vi.fn(), shutdown
   fs.writeFileSync(path.join(agentDir, "settings.json"), JSON.stringify({ pi_team_bright: { team: { date_prefix: false } } }));
   vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
   const renamePane = vi.fn();
-  setAdapter(terminalFixture({ name: "herdr", isAlive: async () => true, renamePane }));
+  setAdapter(terminalFixture({ name: "rex", isAlive: async () => true, renamePane }));
   const publication = new DurableTaskMutationPublication();
   const authority = new DurableGraphTaskAuthority();
   const graph = new DurableGraphTaskOrchestration(authority, publication, publication, publication);

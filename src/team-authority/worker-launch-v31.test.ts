@@ -7,7 +7,7 @@ import * as runtime from "../utils/runtime";
 const fixture = vi.hoisted(() => ({ members: [] as Member[], separateWindows: false, mutations: [] as string[], leased: false, starts: 0, splits: 0, release: undefined as undefined | ((value: any) => void) }));
 vi.mock("../utils/lock", async importOriginal => ({ ...await importOriginal<any>(), withLock: async (_: unknown, fn: () => unknown) => fn() }));
 vi.mock("../utils/teams", () => ({
-  readConfig: async () => ({ name: "team", terminalBackend: "herdr", members: fixture.members, separateWindows: fixture.separateWindows }),
+  readConfig: async () => ({ name: "team", terminalBackend: "rex", members: fixture.members, separateWindows: fixture.separateWindows }),
   newLaunchId: () => `launch-${fixture.members.length + 1}`,
   newMembershipId: () => "membership",
   addMember: async (_: unknown, member: Member) => { fixture.mutations.push("add"); fixture.members.push(member); },
@@ -27,8 +27,8 @@ vi.mock("../utils/teams", () => ({
 }));
 vi.mock("../utils/team-pane-placement", () => ({ teamPanePlacement: () => ({ leaderPaneId: "leader", workerPaneIds: [] }) }));
 vi.mock("../utils/team-terminal", async () => {
-  const { HerdrAdapter } = await import("../adapters/herdr-adapter.js");
-  const terminal = new HerdrAdapter();
+  const { RexAdapter } = await import("../adapters/rex-adapter.js");
+  const terminal = new RexAdapter();
   terminal.prepareSpawn = async () => { expect(fixture.leased).toBe(false); fixture.splits++; return "pane"; };
   terminal.startPrepared = () => {
     expect(fixture.leased).toBe(false);
@@ -39,6 +39,7 @@ vi.mock("../utils/team-terminal", async () => {
   return { currentTerminalForTeam: async () => terminal };
 });
 import { WorkerLaunchBridge } from "./worker-launch-bridge";
+import { RexObservationSource } from "../carrier-sources";
 import { deriveCarrierView } from "../carrier-observation";
 import { createModelToolJourneyExecutors } from "../model-tool-contract/executors";
 import { projectToolResult } from "../model-tool-contract/result-projection";
@@ -47,16 +48,17 @@ import { projectToolTuiMessage } from "../model-tool-contract/tui-projection";
 beforeEach(() => { fixture.members = []; fixture.separateWindows = false; fixture.mutations = []; fixture.leased = false; fixture.splits = 0; fixture.starts = 0; });
 afterEach(() => { vi.restoreAllMocks(); });
 it.each(["started", "unknown"] as const)("returns launch_stalled for an old %s launch with no agent in its pane", async state => {
-  fixture.members = [{ name: "worker", agentType: "teammate", membershipId: "membership", pendingLaunchId: "launch", terminalTarget: { backend: "herdr", kind: "pane", targetId: "pane" },
+  fixture.members = [{ name: "worker", agentType: "teammate", membershipId: "membership", pendingLaunchId: "launch", terminalTarget: { backend: "rex", kind: "pane", targetId: "pane" },
     launch: { launchId: "launch", state, requestedAt: Date.now() - 16000 } } as Member];
-  const run = vi.spyOn(nodeHostEnv.exec, "run").mockResolvedValue({ kind: "exited", status: 0, stdout: JSON.stringify({ result: { agents: [] } }), stderr: "" });
+  const run = vi.spyOn(RexObservationSource.prototype, "observe").mockResolvedValue({ agentTargets: new Set() });
   const bridge = new WorkerLaunchBridge({ buildWorkerArgv: () => ["pi"], workerAggregate: () => ({ projectTrusted: false }), lifecyclePublication: {} as any });
   const request = { teamName: "team", workerName: "worker", cwd: "/fixture", scope: "test" };
   expect(await bridge.ensureWorker(request)).toMatchObject({ action: "attention", reason: "launch_stalled", nextActionHint: "ask_human", paneId: "pane", launchId: "launch" });
   expect(fixture.splits).toBe(0); expect(fixture.starts).toBe(0);
-  run.mockResolvedValue({ kind: "exited", status: 0, stdout: JSON.stringify({ result: { agents: [{ pane_id: "pane", name: "foreign-agent" }] } }), stderr: "" });
+  // A foreign Pi agent in the pane is not this Worker, but the launch is not stalled either.
+  run.mockResolvedValue({ agentTargets: new Set(["pane"]) });
   expect(await bridge.ensureWorker(request)).toMatchObject({ action: "attention", reason: "launch_pending", nextActionHint: "wait" });
-  run.mockResolvedValue({ kind: "timeout", afterMs: 2000 });
+  run.mockRejectedValue(new Error("rex read timed out"));
   expect(await bridge.ensureWorker(request)).toMatchObject({ reason: "launch_pending", nextActionHint: "wait" });
   fixture.members[0].launch!.requestedAt = Date.now(); run.mockClear();
   expect(await bridge.ensureWorker(request)).toMatchObject({ reason: "launch_pending", nextActionHint: "wait" });
@@ -65,28 +67,28 @@ it.each(["started", "unknown"] as const)("returns launch_stalled for an old %s l
 it.each(["missing", "prior"])("reports a hung recovery with %s runtime as stalled without starting another Pi", async runtimeKind => {
   const priorGeneration = { pid: 321, osBirthToken: "birth", bootId: "boot" };
   fixture.members = [{ name: "worker", agentType: "teammate", membershipId: "membership", sessionFile: "/sessions/worker.jsonl",
-    terminalTarget: { backend: "herdr", kind: "pane", targetId: "pane" },
+    terminalTarget: { backend: "rex", kind: "pane", targetId: "pane" },
     launch: { launchId: "recovery", state: "started", requestedAt: Date.now() - 16000, priorGeneration } } as Member];
   vi.spyOn(runtime, "readRuntimeStatus").mockResolvedValue(runtimeKind === "missing" ? null
     : { teamName: "team", agentName: "worker", membershipId: "membership", startedAt: 1, ...priorGeneration });
   mockGenerations({ kind: "absent" });
-  vi.spyOn(nodeHostEnv.exec, "run").mockResolvedValue({ kind: "exited", status: 0, stdout: JSON.stringify({ result: { agents: [] } }), stderr: "" });
+  vi.spyOn(RexObservationSource.prototype, "observe").mockResolvedValue({ agentTargets: new Set() });
   const bridge = new WorkerLaunchBridge({ buildWorkerArgv: () => ["pi"], workerAggregate: () => ({ projectTrusted: false }), lifecyclePublication: {} as any });
   expect(await bridge.ensureWorker({ teamName: "team", workerName: "worker", cwd: "/fixture", scope: "test" }))
     .toMatchObject({ action: "attention", reason: "launch_stalled", nextActionHint: "ask_human", launchId: "recovery" });
   expect(fixture.mutations).toEqual([]); expect(fixture.splits).toBe(0); expect(fixture.starts).toBe(0);
 });
-it("rechecks recovery admission under the Membership lease after the Herdr read", async () => {
+it("rechecks recovery admission under the Membership lease after the carrier read", async () => {
   const priorGeneration = { pid: 321, osBirthToken: "birth", bootId: "boot" };
   fixture.members = [{ name: "worker", agentType: "teammate", membershipId: "membership", sessionFile: "/sessions/worker.jsonl",
-    terminalTarget: { backend: "herdr", kind: "pane", targetId: "pane" },
+    terminalTarget: { backend: "rex", kind: "pane", targetId: "pane" },
     launch: { launchId: "recovery", state: "started", requestedAt: Date.now() - 16000, priorGeneration } } as Member];
   let status = { teamName: "team", agentName: "worker", membershipId: "membership", startedAt: 1, ...priorGeneration };
   vi.spyOn(runtime, "readRuntimeStatus").mockImplementation(async () => status);
   mockGenerations({ kind: "absent" });
-  vi.spyOn(nodeHostEnv.exec, "run").mockImplementation(async () => {
+  vi.spyOn(RexObservationSource.prototype, "observe").mockImplementation(async () => {
     status = { ...status, pid: 322, osBirthToken: "successor", startedAt: 2 };
-    return { kind: "exited", status: 0, stdout: JSON.stringify({ result: { agents: [] } }), stderr: "" };
+    return { agentTargets: new Set() };
   });
   const bridge = new WorkerLaunchBridge({ buildWorkerArgv: () => ["pi"], workerAggregate: () => ({ projectTrusted: false }), lifecyclePublication: {} as any });
   expect(await bridge.ensureWorker({ teamName: "team", workerName: "worker", cwd: "/fixture", scope: "test" }))
@@ -96,7 +98,7 @@ it("rechecks recovery admission under the Membership lease after the Herdr read"
 it.each(["pid", "osBirthToken", "bootId"] as const)("preserves successor stop attention after recovery with changed %s", async changed => {
   const priorGeneration = { pid: 321, osBirthToken: "birth", bootId: "boot" };
   fixture.members = [{ name: "worker", agentType: "teammate", membershipId: "membership", sessionFile: "/sessions/worker.jsonl",
-    terminalTarget: { backend: "herdr", kind: "pane", targetId: "pane" },
+    terminalTarget: { backend: "rex", kind: "pane", targetId: "pane" },
     launch: { launchId: "recovery", state: "started", requestedAt: Date.now() - 16000, priorGeneration } } as Member];
   vi.spyOn(runtime, "readRuntimeStatus").mockResolvedValue({ teamName: "team", agentName: "worker", membershipId: "membership", startedAt: 2,
     ...priorGeneration, [changed]: changed === "pid" ? 322 : "successor", lastStop: { piReason: "new", observedAt: 3, suspectedHumanStop: true } });
@@ -116,7 +118,7 @@ it.each([
   { stop: undefined, process: "unknown", reason: "unknown", hint: "wait" },
 ] as const)("preserves bound planner attention after $stop with $process process beyond the launch stall deadline", async ({ stop, process, reason, hint }) => {
   fixture.members = [{ name: "worker", agentType: "teammate", membershipId: "membership", sessionFile: "/sessions/worker.jsonl",
-    terminalTarget: { backend: "herdr", kind: "pane", targetId: "pane" },
+    terminalTarget: { backend: "rex", kind: "pane", targetId: "pane" },
     launch: { launchId: "launch", state: "started", requestedAt: Date.now() - 16000 } } as Member];
   vi.spyOn(runtime, "readRuntimeStatus").mockResolvedValue({ teamName: "team", agentName: "worker", membershipId: "membership", pid: 321, startedAt: 1,
     osBirthToken: "birth", bootId: "boot", ...(stop ? { lastStop: { piReason: stop, observedAt: 2, suspectedHumanStop: true } } : {}) });
@@ -136,7 +138,7 @@ it.each([
 });
 it.each(["none", "requested", "started", "unknown", "refused"] as const)("preserves G11 for a bound tokenless Worker with %s launch evidence", async state => {
   fixture.members = [{ name: "worker", agentType: "teammate", membershipId: "membership", sessionFile: "/sessions/worker.jsonl",
-    terminalTarget: { backend: "herdr", kind: "pane", targetId: "pane" },
+    terminalTarget: { backend: "rex", kind: "pane", targetId: "pane" },
     ...(state === "none" ? {} : { launch: { launchId: "launch", state, requestedAt: Date.now() - 16000 } }) } as Member];
   vi.spyOn(runtime, "readRuntimeStatus").mockResolvedValue({ teamName: "team", agentName: "worker", membershipId: "membership", pid: 321, startedAt: 1 });
   const run = vi.spyOn(nodeHostEnv.exec, "run").mockResolvedValue({ kind: "exited", status: 0, stdout: JSON.stringify({ result: { agents: [] } }), stderr: "" });
@@ -150,7 +152,7 @@ it.each(["none", "requested", "started", "unknown", "refused"] as const)("preser
 });
 it.each(["absent", "found", "unknown"] as const)("ensure_worker preserves the carrier's legacy %s advice without actuation", async kind => {
   const member = { name: "worker", agentType: "teammate", membershipId: "membership", sessionFile: "/sessions/worker.jsonl",
-    terminalTarget: { backend: "herdr", kind: "pane", targetId: "pane" } } as Member;
+    terminalTarget: { backend: "rex", kind: "pane", targetId: "pane" } } as Member;
   fixture.members = [member];
   const status = { teamName: "team", agentName: "worker", membershipId: "membership", pid: 321, startedAt: 1 };
   vi.spyOn(runtime, "readRuntimeStatus").mockResolvedValue(status);
@@ -171,7 +173,7 @@ it.each(["absent", "found", "unknown"] as const)("ensure_worker preserves the ca
 });
 it.each([true, false])("missing macOS helper gives actionable attention without spawning (tokened=%s)", async tokened => {
   fixture.members = [{ name: "worker", agentType: "teammate", membershipId: "membership", sessionFile: "/sessions/worker.jsonl",
-    terminalTarget: { backend: "herdr", kind: "pane", targetId: "pane" },
+    terminalTarget: { backend: "rex", kind: "pane", targetId: "pane" },
     launch: { launchId: "launch", state: "started", requestedAt: Date.now() - 16000 } } as Member];
   vi.spyOn(runtime, "readRuntimeStatus").mockResolvedValue({ teamName: "team", agentName: "worker", membershipId: "membership", pid: 321, startedAt: 1,
     ...(tokened ? { osBirthToken: "1:2", bootId: "3:4" } : {}) });
@@ -204,7 +206,7 @@ it.each(["create", "prepared recovery", "bound recovery"])("refuses unsupported 
   const publish = vi.fn(async () => ({ cursor: "1" }));
   const bridge = new WorkerLaunchBridge({ buildWorkerArgv: () => ["pi"], workerAggregate: aggregate, lifecyclePublication: { recordWorkerPrepared: publish, readEventCursor: () => "0" } as any });
   await expect(bridge.ensureWorker({ teamName: "team", workerName: "worker", cwd: "/workspace", scope: "test", modelProfile: { provider: "fixture", model: "small" } }))
-    .rejects.toThrow("Separate windows mode is not supported in herdr.");
+    .rejects.toThrow("Separate windows mode is not supported in rex.");
   expect(fixture.members).toEqual(prior);
   expect(fixture.mutations).toEqual([]);
   expect(aggregate).not.toHaveBeenCalled();

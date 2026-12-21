@@ -14,7 +14,7 @@ export const FIELDS = [
   { id: "auto_sync_update_threshold", tab: "Team", label: "Sync update threshold", path: ["team", "auto_sync_update_threshold"], kind: "number", global: true, description: "Number of changes that triggers synchronization. Applies to new Teams." },
   { id: "wait_seconds", tab: "Team", label: "Sync wait (seconds)", path: ["team", "wait_seconds"], kind: "number", global: true, description: "Internal synchronization recheck interval for new Teams." },
   { id: "leader_share", tab: "Team", label: "Leader pane share", path: ["team", "pane_layout", "leader_share"], kind: "number", description: "Fraction of pane space for the leader, above 0.1 and below 1. Applies to new Teams." },
-  { id: "worker_tiling", tab: "Team", label: "Worker pane layout", path: ["team", "pane_layout", "worker_tiling"], kind: "tiling", description: "Linear or adaptive layout for new Teams. Adaptive requires Herdr; grid remains a read-compatible alias." },
+  { id: "worker_tiling", tab: "Team", label: "Worker pane layout", path: ["team", "pane_layout", "worker_tiling"], kind: "tiling", description: "Linear or adaptive layout for new Teams. Adaptive requires Rex; grid remains a read-compatible alias." },
   { id: "columns_per_row", tab: "Team", label: "Adaptive columns per row", path: ["team", "pane_layout", "columns_per_row"], kind: "number", description: "Bias used to rank live Worker panes for adaptive placement. Applies to new Teams." },
   { id: "worker_limit", tab: "Team", label: "Worker limit", path: ["team", "pane_layout", "worker_limit"], kind: "number", description: "Optional maximum number of registered Workers. Omit to preserve unlimited historical behavior." },
   { id: "enable", tab: "Workers", label: "Enable tools", path: ["worker", "tools", "enable"], kind: "array", description: "JSON array of additional tool names for new Worker processes." },
@@ -30,7 +30,7 @@ export function buildPtbPaletteItems(input: { namespace: unknown; scope: Scope; 
   const items: PtbPaletteItem[] = [
     action("status", "Team status", "Read the current Team and authority diagnostics."),
     action("sync", "Sync now", "Read Team updates once. New changes can continue the leader's model turn.", !input.teamName || input.role !== "team-lead" ? "Requires a bound Team leader." : undefined),
-    action("graph", "Task DAG / Timeline", "Choose a Task limit and toggle the read-only Herdr pane. Press v there to switch views.", !input.teamName ? "Requires a bound Team." : input.graphAvailable === false ? "Requires a Herdr terminal." : undefined),
+    action("graph", "Task DAG / Timeline", "Choose a Task limit and toggle the read-only side pane. Press v there to switch views.", !input.teamName ? "Requires a bound Team." : input.graphAvailable === false ? "Requires a Rex terminal." : undefined),
     action("doctor", "Team doctor", "Send the repair guide and sampled metadata to the agent. Starts or queues a model turn."),
     action("settings_check", "Settings diagnostics", "Check configured roles and settings without changing them."),
     action("help", "Command help", "Show direct /ptb commands."),

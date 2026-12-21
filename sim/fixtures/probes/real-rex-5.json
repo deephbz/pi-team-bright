@@ -1,0 +1,47 @@
+{
+  "item": 5,
+  "expected": {
+    "reload": "Pi /reload keeps the same foreground process in the block and keeps an app=pi status record"
+  },
+  "verdict": "holds",
+  "command": "rex send -b <block> -- /reload; rex send-key -b <block> enter",
+  "observed": {
+    "environment": {
+      "date": "2026-12-14T13:55:35.430Z",
+      "platform": "darwin",
+      "arch": "arm64",
+      "node": "v24.22.1",
+      "pi": "1.9.0",
+      "rex": "1.0.1 api 31",
+      "base": "1fec2ad2d52051872c2b83294f2a6274081f0291"
+    },
+    "sendRc": [
+      0,
+      0
+    ],
+    "pidBefore": 20293,
+    "afterReload": {
+      "process": {
+        "foreground": {
+          "argv0": "pi",
+          "name": "node",
+          "pid": 20293
+        },
+        "shellOwnsForeground": false
+      },
+      "programStatus": [
+        {
+          "state": "idle",
+          "app": "pi",
+          "effective_app": "pi",
+          "updated_at": "2026-12-14T21:55:39.710068+08:00",
+          "owner": {
+            "pid": 20293,
+            "name": "node"
+          }
+        }
+      ]
+    }
+  },
+  "scope": "Carrier level only. The Session-switch half (/new) of the Herdr-era run is not repeated here."
+}

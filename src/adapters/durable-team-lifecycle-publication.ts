@@ -75,8 +75,10 @@ export class DurableTeamLifecyclePublication implements TeamLifecyclePublication
           const adapter = await terminalForTeam(config);
           const target = memberTerminalTarget(current, adapter.name);
           if (!target) return undefined;
-          return target.kind === "window" ? await adapter.isWindowAlive(target.targetId)
-            : await adapter.isAlive(target.targetId);
+          if (target.kind === "window") return await adapter.isWindowAlive(target.targetId);
+          // A closed target is not absence when the Worker's Session names a live replacement.
+          if (adapter.resolveTarget) return (await adapter.resolveTarget(target.targetId, current.sessionFile)) !== null;
+          return await adapter.isAlive(target.targetId);
         } catch {
           // Read errors and CLI failures cannot prove carrier absence.
           return undefined;

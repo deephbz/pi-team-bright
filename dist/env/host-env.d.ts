@@ -78,7 +78,7 @@ export type ExecOutcome = ({
     kind: "aborted";
 };
 export interface HostExec {
-    /** Blocking command execution, e.g. the Herdr CLI. Baseline only. */
+    /** Blocking command execution, e.g. a carrier CLI. Baseline only. */
     runSync(command: string, args: readonly string[]): ExecResult;
     /** Bounded async command execution. Arrival, effect and completion are separate world events. */
     run(command: string, args: readonly string[], options: {

@@ -1,6 +1,6 @@
 # Pi Team Bright evergreen context
 
-Updated: 2026-10-14
+Updated: 2026-12-15
 
 Published versions and their evidence live in
 [GitHub Releases](https://github.com/deephbz/pi-team-bright/releases) and the npm
@@ -228,7 +228,8 @@ asks agents to start independent and reversible work early while preserving
 actual dependencies and approval boundaries. Runtime code is unchanged.
 
 The full-history privacy scan still reports inherited findings from before the
-privacy baseline. The larger hostile Herdr campaign is not claimed complete.
+privacy baseline. A hostile real-Team campaign is not claimed complete; the
+Rex probes cover the carrier level only.
 
 This is the maintained context a new human or agent should read first. It
 contains only intent, decisions still in force, current status, constraints,
@@ -248,6 +249,48 @@ routing, freeform work-by-message, inbox polling, runtime polling as progress,
 and terminal activity as Task evidence. Exact current Membership and Pi Session
 binding determine who may act; matching names, processes, panes, or environment
 variables do not.
+
+## Terminal carrier
+
+Rex is the primary pane carrier. Herdr is no longer a carrier; old Team records
+that name it stay readable as history.
+
+- **Placement.** Rex and tmux enforce the exact leader-share and target
+  invariant. Rex supports `linear` and `adaptive` Worker tiling (`grid` reads as
+  `adaptive`); tmux supports `linear` only. cmux, iTerm2, Zellij, WezTerm, and
+  Windows keep their existing placement without that guarantee.
+- **Launch.** Rex launches in two stages. Pi Team Bright splits a shell block,
+  records its ID by target compare-and-swap, then types the Pi command line and
+  proves start from Pi's own program status (OSC 7501, `app=pi`). A split that
+  lands after the receipt deadline is closed, because nothing runs in it yet.
+  Other backends start Pi in one stage. Every Rex call names `REX_SERVER`,
+  never auto-starts a server, and runs `rex` from an absolute path. Reads time
+  out after 2 seconds; actuations after 12 seconds, past rex's own 10-second
+  request limit. A timed-out actuation is unknown.
+- **Forwarded environment.** A Worker block receives only `PI_*` and proxy
+  variables. Secret-named variables, URLs with credentials, and empty values
+  never pass.
+- **Observation and join order.** Only Rex has a carrier observation source. It
+  joins a block to a Worker Session in this order: first a `pi-hc-control`
+  descriptor whose `carrierTargets` name the block on this server, then Pi's
+  resume record for the block, accepted only when the record's owner PID is the
+  block's current foreground PID. A block with neither stays unjoined. Program
+  status `done` and `error` map to activity `idle`. A closed block alone never
+  drops a Worker: the source re-resolves the Session by descriptor and follows
+  a moved block. A failed read proves nothing.
+- **Task graph side pane.** Rex only.
+- **Restart limit.** No Worker survives a Rex server restart; its lead starts
+  it again. A restored restart (same build, clean stop) brings back blocks,
+  IDs, and labels, and Pi as a plain `pi --session` without Worker flags. Close
+  that Pi first, or the new start puts a second Pi on the same Session file. A
+  restart without restore (a Rex upgrade, `--restore=false`, `stop --discard`)
+  ends the blocks.
+- **Two Rex clients.** Pi Team Bright holds its own Rex client
+  ([`rex-carrier.ts`](../../src/carrier/rex-carrier.ts) over the `rex` CLI).
+  The AmPi carrier seam in HyperCarrier is the other. Both follow the same
+  rules for the binary path, server comparison, forwarded environment, and
+  resume records, but no check proves they agree. A shared conformance check
+  over recorded Rex replies is the follow-up.
 
 ## Sources of truth
 
@@ -283,8 +326,8 @@ restating executable definitions.
 
 - Accepted [Decision 0022](../decisions/0022-carrier-harness-migration.md)
   keeps multiplexer and agent-harness migration open. The generic layer holds
-  PTB's intrinsic ontology; adapters hold knowledge that depends on Herdr, Pi
-  or the OS, and migration replaces adapters.
+  PTB's intrinsic ontology; adapters hold knowledge that depends on the
+  terminal carrier, Pi or the OS, and migration replaces adapters.
 
 - Accepted [v3.1 Proposal B](../journal/2026-10-12-state-ownership-and-liveness-proposal.md)
   and its [lead rulings](../journal/2026-10-12-v31-implementation-plan.md)
@@ -303,7 +346,7 @@ restating executable definitions.
   precedence with `generation_helper_missing` and `ask_human`. The model result,
   collapsed TUI, and native admission refusal name the helper and build command.
   Launch records the launch ID before the pane split and the target before
-  Herdr agent start. It returns a receipt without waiting for readiness. Elapsed time and start errors keep the pane.
+  Pi starts in it. It returns a receipt without waiting for readiness. Elapsed time and start errors keep the pane.
   The same-generation `live`/`stopping` reload pair stays silent while durable
   `lastStop` says `reload`. Verified death always journals. Local shutdown intent
   survives verifier failure; an exact stop-ID check fences older admission work.
@@ -317,8 +360,7 @@ restating executable definitions.
   and terminal target (backend, kind, ID). Each coordinate starts at `unknown`.
   Binding, launch, process, terminal, and activity changes journal in sample order.
   Terminal present/unknown and activity changes use `wait` without a human toast.
-  Herdr `done` maps to activity `idle`; unknown wire statuses retain their raw
-  value. Legacy attention journals even from an `unknown` baseline and deduplicates
+  Rex program status `done` and `error` map to activity `idle`. Legacy attention journals even from an `unknown` baseline and deduplicates
   unchanged evidence across polls and observer restart.
   Debounced blocked attention remains separate. Legacy pane-only events do not
   establish a baseline for a typed terminal target.
@@ -331,25 +373,25 @@ restating executable definitions.
   generation's runtime record. It holds the Membership lease through both steps.
   Polling and admission use the same accepted journal baseline. An exit-publication
   failure preserves the predecessor record and prevents replacement.
-  One ten-second receipt deadline covers claim, nested leases, Herdr preparation,
+  One ten-second receipt deadline covers claim, nested leases, Rex preparation,
   and target CAS. Expiry returns attention and prevents late startup. Prepared
   targets reconcile asynchronously, in process, under the exact Membership and
   launch ID. Restart orphan reconciliation is pending; a lead restart does not yet
   recover an unfinished launch.
   Only decisive shell-busy refusal retries on the same pane and launch ID.
-  The shared Herdr reply reader preserves error codes and text from stderr when
-  stdout is empty. Placement treats only structured `pane_not_found` as absence.
+  The Rex reply reader maps exit status and stderr to typed carrier errors.
+  Only `not_found` (exit status 3) proves absence; a timeout is unknown.
   A readiness timeout remains unknown and never authorizes another spawn.
   A first launch remains outstanding until Session binding. A recovery remains
   outstanding while its runtime record is absent or still names its prior
   process generation. Pending and stalled checks share this rule. An outstanding
-  started or unknown launch with no Herdr agent in its pane returns
+  started or unknown launch with no Pi program status in its block returns
   `launch_stalled` attention after 15 seconds. An admitted successor retains its
   planner reason after process exit. The human can authorize `worker_stop`
   before retry.
-  A missing Herdr row never authorizes another spawn.
+  Missing Pi program status never authorizes another spawn.
   Linux reads procfs. Probes A7 and A9 pass on one Linux host; a full Linux
-  Team with real Pi and Herdr has not run. On
+  Team with real Pi and Rex has no recorded run. On
   macOS, npm `postinstall` builds the dependency-free
   helper from packaged source with `rustc` and Xcode Command Line Tools.
   `npm run build:process-generation` repairs installs with disabled lifecycle
@@ -367,7 +409,7 @@ restating executable definitions.
   decisive evidence facts. Inline facts are bounded; expansion shows their full
   text. It batches explicit adoption of tokenless records, excludes records with
   an absent PID probe, and remembers a decline within the exact Session runtime.
-  Herdr outage attention reaches both the human and `team_sync`.
+  Rex outage attention reaches both the human and `team_sync`.
   Architecture impact: **changed** inside Pi Team Bright. HyperCarrier keeps
   these internals opaque.
 
@@ -454,7 +496,7 @@ restating executable definitions.
   evidence. Global `pi_team_bright.team` settings resolve the internal wait
   interval and automatic-sync delay/count policy once per Team epoch. The
   canonical settings example owns copyable configuration.
-- Pane placement is a typed terminal-adapter responsibility. Herdr and tmux
+- Pane placement is a typed terminal-adapter responsibility. Rex and tmux
   receive the durable leader pane plus current Worker panes from
   [`src/utils/team-pane-placement.ts`](../../src/utils/team-pane-placement.ts),
   rather than terminal focus. They keep the leader left at at least the configured
@@ -462,17 +504,14 @@ restating executable definitions.
   prove later targets still share its tab and Worker region before splitting,
   and stop only exact Worker
   panes. Pi 0.83.0 support now loads the exact working-tree extension while
-  retaining normal unrelated extension and Skill discovery. A disposable Herdr
+  retaining normal unrelated extension and Skill discovery. A disposable
   Team with a harmless discovered extension and Skill proved two Worker Session
   bindings, Task-tool use, and exact stops. A distinct globally discovered Pi
   Team Bright copy can still conflict with explicit `-e` through duplicate tool
   registration; it remains an installation risk, not a Team storage-version
-  boundary or a reason to suppress normal resources. Herdr preserves its
-  established Pi launch environment allowlist. After `pane split`, the adapter
-  uses the exact returned pane handle with official `pane rename` before
-  `agent start`. A label failure records a payload-free launch stage and warning
-  but does not block coordination. The extra local CLI call measured 24.72 ms
-  and does not change admission evidence. Decision 0018 owns the hang ceiling.
+  boundary or a reason to suppress normal resources. The Rex split carries the
+  Worker label and the forwarded environment. A naming failure warns but does
+  not block coordination.
   Other adapters retain existing behavior without this guarantee; the executable contract is
   [`TeamPanePlacement`](../../src/utils/terminal-adapter.ts).
   This changes the Pi Team Bright adapter contract, but no depicted component,
@@ -493,8 +532,8 @@ restating executable definitions.
   progress. Existing absent/false settings mean panes. A Team epoch captures its
   resolved `pane_layout` once: explicit `team_create.pane_layout`, trusted project
   `pi_team_bright.team.pane_layout`, global settings, then `{ leader_share: 0.6,
-  worker_tiling: "linear" }`. Settings changes do not move live Teams. Herdr
-  supports `linear` and live `adaptive` placement. Both exclude absent registered
+  worker_tiling: "linear" }`. Settings changes do not move live Teams. Rex
+  supports `linear` and live `adaptive` placement; tmux supports `linear`. Both exclude absent registered
   panes and use the first-Worker split from the leader when none remain. Other
   pane-query failures stop the launch. Adaptive ranks only present registered
   Worker panes in the leader tab and region by `max(width / columns_per_row,
@@ -566,8 +605,8 @@ restating executable definitions.
   [DAG-native context](../projects/dag-native/context.md) owns graph evidence.
   The pane has a fixed full-component sentinel, orthogonal routes, a concise
   HUD, pan and selection modes, spatial navigation, bounded Task details, and
-  explicit unknown-history timing. It pins its TypeScript project when Herdr
-  launches from another cwd. Status colors use terminal-owned semantic ANSI
+  explicit unknown-history timing. It pins its TypeScript project when Rex
+  launches it from another cwd. Status colors use terminal-owned semantic ANSI
   slots, so Colorstack and other terminal themes control light and dark color.
   The configurable [DAG gallery](../../src/task-graph-view/gallery/default.json)
   covers all seven graph states across disconnected islands without changing
@@ -596,9 +635,9 @@ restating executable definitions.
   retries. A present stale malformed claim still fails closed. This changes an
   internal lock guard only; architecture impact: **none**.
 - Worker startup hardening removes two avoidable serial costs without weakening
-  admission. Launch returns a receipt at once and does not wait for readiness. The
-  bounded `herdr agent start` RPC runs asynchronously under the hang ceiling
-  from Decision 0018. Exact current Membership, Session,
+  admission. Launch returns a receipt at once and does not wait for readiness.
+  On Rex, typing the Pi line and waiting for Pi's program status run
+  asynchronously, bounded at 120 seconds. Exact current Membership, Session,
   and runtime-generation binding remains the commit point. Liveness comes from the
   process-generation verifier, never from a pane or shell check; exact failed
   events still fence the launch. Configured Worker defaults use the
@@ -607,8 +646,8 @@ restating executable definitions.
   delivery. Real stable-Worker reuse measured 31/33 ms p50/p95, while normal
   fresh Pi RPC bootstrap measured 448/461 ms. Keep stable Workers bound. Do not
   add a generic warm pool or Node compile cache. The maintained [performance
-  project](../projects/worker-startup-performance.md), superseding [official
-  Herdr decision](../decisions/0013-official-herdr-ready-start.md), and [final
+  project](../projects/worker-startup-performance.md), the historical
+  [decision 0013](../decisions/0013-official-herdr-ready-start.md), and [final
   2026-08-14 assessment](../journal/2026-08-14-worker-startup-final-assessment.md)
   own the evidence and limits.
 - `npm test` type-checks and runs the fast deterministic lane, not the full
@@ -648,7 +687,7 @@ restating executable definitions.
   Settings do not rewrite Task or public observation records. The Worker resource
   boundary remains in [decision 0008](../decisions/0008-worker-resource-projection.md);
   [decision 0015](../decisions/0015-model-role-settings.md) owns model selection.
-- Worker admission remains a two-phase external-actuation protocol. Herdr
+- Worker admission remains a two-phase external-actuation protocol. Carrier
   acceptance is positive actuation evidence, not Worker authority. Exact
   Membership, Session, and runtime-generation binding is the linearization
   point. Ceiling expiry remains suspicion. Launch-ID compare-and-swap fences
@@ -745,7 +784,7 @@ Next steps:
 
 ## Verification probes and fake drift
 
-The v3.1 simulator models Herdr, Pi, Linux, and filesystem behaviour with fakes.
+The v3.1 simulator models Rex, Pi, Linux, and filesystem behaviour with fakes.
 Each fake cites a probe fixture. The [simulation plan](../journal/2026-10-12-deterministic-simulation-verification.md#fake-drift-control)
 owns the fake list. Probe policy (owner decision D3=B, 2026-10-13):
 
@@ -756,11 +795,14 @@ owns the fake list. Probe policy (owner decision D3=B, 2026-10-13):
 
 Platform status:
 
-- macOS: probes A1–A6 cover their recorded versions and paths. A8 is inconclusive.
+- macOS: Rex probes A1, A2, A6, and A8 and the carrier liveness fixtures
+  `real-rex-1`, `3`, `5`, and `9` hold on Rex 1.0.1 with Pi 1.9.0. Pi probes A3,
+  A4, and A5 hold on Pi 0.83.0. [`sim/assumptions.ts`](../../sim/assumptions.ts)
+  maps each assumption to its fixture.
 - Linux: probes A7 and A9 hold on Ubuntu 24.04, kernel 6.8, ext4
   ([journal](../journal/2026-10-13-linux-host-probes.md)). A9 covers process
   crash only; host-crash durability is unclaimed. A full Linux Team with real Pi
-  and Herdr has not run.
+  and Rex has no recorded run.
 - macOS: A9 holds for process crash on APFS. The helper has no PID-reuse probe.
 
 ## Test lanes

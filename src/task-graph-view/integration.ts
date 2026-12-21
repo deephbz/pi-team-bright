@@ -4,11 +4,12 @@ import path from "node:path";
 import { readTaskActivity } from "../coordination/event-journal";
 import { teamEventJournalPath } from "../utils/paths";
 import {
-  HerdrCliTaskGraphPaneHost,
   TaskGraphPaneController,
-  taskGraphPaneOriginFromEnvironment,
+  type TaskGraphPaneHost,
+  type TaskGraphPaneOrigin,
   type TaskGraphPaneToggleResult,
-} from "./herdr-pane";
+} from "./pane";
+import { RexCliTaskGraphPaneHost, rexTaskGraphPaneOrigin } from "./rex-pane";
 import {
   parseTaskGraphLimit,
   projectGraphControlTaskGraphViewSource,
@@ -28,7 +29,9 @@ export interface TaskGraphControlReadSource {
 export interface TaskGraphPaneServiceOptions {
   graphControlSource: TaskGraphControlReadSource;
   cliPath?: string;
-  host?: HerdrCliTaskGraphPaneHost;
+  host?: TaskGraphPaneHost;
+  /** Origin of the graph pane; default: the current Rex block. */
+  origin?: (cwd: string) => TaskGraphPaneOrigin;
 }
 
 /** Bind read-only Task authority and event freshness to one process-owned pane. */
@@ -43,7 +46,7 @@ export class TaskGraphPaneService {
 
   constructor(private readonly options: TaskGraphPaneServiceOptions) {
     this.controller = new TaskGraphPaneController(
-      options.host ?? new HerdrCliTaskGraphPaneHost(),
+      options.host ?? new RexCliTaskGraphPaneHost(),
       options.cliPath ?? path.resolve(__dirname, "../cli/task-graph-pane.ts"),
     );
   }
@@ -157,7 +160,7 @@ export class TaskGraphPaneService {
     const limit: TaskGraphRecentLimit = parseTaskGraphLimit(input.limitText ?? "");
     const source = await this.source(input.teamName, input.actor);
     const result = this.controller.toggle({
-      origin: taskGraphPaneOriginFromEnvironment(input.cwd),
+      origin: (this.options.origin ?? rexTaskGraphPaneOrigin)(input.cwd),
       source,
       limit,
     });

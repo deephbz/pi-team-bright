@@ -187,8 +187,8 @@ Task authority presents at most one ready Task to each stable Worker. Different
 Workers can execute the ready front in parallel. Several unordered ready Tasks
 for one Worker remain queued; add `needs` edges when their order matters.
 
-In Herdr, `/ptb graph` opens or closes a read-only Task pane in the exact
-current tab. An optional limit is `25`, `50`, `100`, `200`, or `all`.
+In Rex, `/ptb graph` opens or closes a read-only Task pane beside the exact
+current block. An optional limit is `25`, `50`, `100`, `200`, or `all`.
 
 The pane opens in DAG view. Press `v` to switch between DAG and Timeline.
 Both views use the same Task source and keep the selected Task, recent limit,
@@ -248,37 +248,73 @@ signal contract and executable checks.
 
 - **This is Team-scoped coordination.** It is not a general agent directory,
   cross-Team router, universal chat bus, or freeform work-by-message system.
-- **Terminal capabilities vary.** Herdr and tmux enforce the Team pane-placement
-  invariant: the first Worker splits the exact leader pane right with a measured
-  ratio that keeps the leader at least at its configured share. Linear placement
-  preserves its exact current-Worker target and downward split. Herdr adaptive
-  placement reads live rectangles, considers only registered Workers in the
-  leader tab and Worker region, ranks candidates by `max(width / columns_per_row,
-  height)`, and splits the longer visual dimension at 50/50. When either child
-  would be below 20 columns or 5 rows, it tries the other dimension. A pane that
-  fits its longer dimension ranks before a pane that fits only the other one.
-  It reports insufficient geometry when no candidate remains. Ties use pane ID order. The legacy `grid`
-  value remains readable as an alias for adaptive placement; new layouts can use
-  `adaptive` and need no fixed grid shape. An optional `worker_limit` caps current registered Worker
-  Memberships; omitted preserves the historical unlimited behavior. Every target
-  is checked against the leader tab and Worker region. Adapters never use terminal
-  focus, select a whole-window layout, or close another pane during Worker stop.
-  iTerm2, Zellij, cmux, WezTerm, and Windows preserve their existing placement
-  behavior but do not guarantee this exact target-and-ratio invariant.
-  Herdr owns the `pi` executable used by `agent start`; a real Herdr Team must
-  configure that executable to a supported Pi release (0.83.x or later). Pi 0.83 or later is required for
-  exact Worker run-state evidence. Launching a supported local Pi only for the leader does not change
-  Worker Pi. Workers load the exact Pi Team Bright extension and retain Pi's
-  normal unrelated extension and Skill discovery. A distinct discovered Pi Team
-  Bright copy violates the one-version-epoch rule and remains a documented
-  installation risk. Herdr forwards the established Pi launch environment
-  allowlist into Worker launches. Team creation names the recorded leader pane
-  `leader-<team name>`. A naming failure warns without blocking Team creation.
-  It names the exact pane returned by the split
-  with the stable Worker name before agent startup. A presentation-label failure
-  is warned and traced but does not block Worker coordination.
-  Placement remains Team-wide policy, never a per-Worker override; an unsupported
-  policy is refused.
+- **Rex is the primary carrier.** Rex and tmux enforce the Team pane-placement
+  invariant: the first Worker splits the exact leader block right with a
+  measured ratio that keeps the leader at least at its configured share. Linear
+  placement preserves its exact current-Worker target and downward split. Rex
+  adaptive placement reads the live block layout, considers only registered
+  Workers in the leader window and Worker region, ranks candidates by
+  `max(width / columns_per_row, height)`, and splits the longer visual dimension
+  at 50/50. When either child would be below 20 columns or 5 rows, it tries the
+  other dimension. A block that fits its longer dimension ranks before a block
+  that fits only the other one. It reports insufficient geometry when no
+  candidate remains. Ties use block ID order. Without an attached viewer, Rex
+  reports every block as 80 by 24 cells, so split ratios stay exact but the
+  minimum-size checks can be wrong. The legacy `grid` value remains readable as
+  an alias for adaptive placement. An optional `worker_limit` caps current
+  registered Worker Memberships; omitted preserves the historical unlimited
+  behavior. Every target is checked against the leader window and Worker
+  region. Adapters never use terminal focus, select a whole-window layout, or
+  close another pane during Worker stop. iTerm2, Zellij, cmux, WezTerm, and
+  Windows preserve their existing placement behavior but do not guarantee this
+  exact target-and-ratio invariant.
+- **How a Rex Worker starts.** Every Rex call names the server explicitly
+  (`REX_SERVER`) and never auto-starts one; a missing server fails as
+  unreachable. Pi Team Bright first splits a plain shell block and records its
+  ID. It then types the Pi command line into that block. The Worker counts as
+  started only when Pi reports its own program status from that block (OSC
+  7501). A failure before typing is a refusal; a failure after typing is
+  reported as unknown. The `pi` on the Worker shell's `PATH` must be a
+  supported Pi release (0.83.x or later); Pi 0.83 or later is required for
+  exact Worker run-state evidence. Workers load the exact Pi Team Bright
+  extension and retain Pi's normal unrelated extension and Skill discovery. A
+  distinct discovered Pi Team Bright copy violates the one-version-epoch rule
+  and remains a documented installation risk.
+- **Rex stores forwarded environment in plain text.** Only the established Pi
+  launch allowlist (`PI_*` and proxy variables) is forwarded to a new Worker
+  block. Secret-named variables (`KEY`, `TOKEN`, `SECRET`, `PASS`, `AUTH`,
+  `CRED`, `COOKIE`), URLs with credentials, and empty values are dropped. Still
+  never place a credential in a forwarded variable.
+- **The rex binary is an absolute path.** Pi Team Bright uses `REX_BIN` when it
+  is absolute and refuses a relative one. Otherwise it searches `REX_BIN_DIR`,
+  the absolute `PATH` entries, the macOS Rex Server bundle, and standard system
+  directories for an executable `rex`. It never runs a bare `rex`.
+- **Worker identity on Rex is the Session, not the block.** Observation joins a
+  block to a Worker's Session through the `pi-hc-control` descriptor (its
+  `carrierTargets`, checked against `REX_BLOCK` and `REX_SERVER`). Without that
+  descriptor it falls back to Pi's resume record for the block. Rex can move a
+  block by closing it and creating another one. A closed-block observation alone
+  never drops a Worker or marks it stopped: the adapter first re-resolves the
+  Session by descriptor and follows the moved block. A failed read never counts
+  as proof that a Worker is gone.
+- **Workers do not survive a Rex server restart.** The Team keeps its records
+  either way, but each Worker needs its lead to start it again. Rex restarts in
+  one of two ways:
+  - A restored restart (same build, clean stop) brings back the blocks with
+    their IDs and labels. If Pi had reported a resume command, it comes back
+    in the Worker's block as a plain `pi --session <id>`, without its start
+    flags (extensions, model, Worker profile), so it is not the Worker. Close
+    that flagless Pi first; otherwise the new start puts a second Pi on the
+    same Session file. Observed once with plain Pi; not yet tested with a
+    Worker.
+  - A restart that skips restore ends every block and every Pi in it. Upgrading
+    Rex to a new build, `--restore=false`, and `stop --discard` are such
+    restarts.
+- **Labels are presentation only.** Team creation names the recorded leader
+  block `leader-<team name>`, and each new Worker block carries the stable
+  Worker name. A naming failure warns without blocking Team creation or Worker
+  coordination. Placement remains Team-wide policy, never a per-Worker
+  override; an unsupported policy is refused.
 - **Package version is not Team storage compatibility.** Existing Team records
   remain usable across compatible upgrades and rollbacks. Historical
   `implementationVersion` values are accepted as provenance, not used as a
@@ -327,7 +363,7 @@ Rust (`rustc`) and Xcode Command Line Tools, then run
 `npm run build:process-generation` from the installed
 `@hypercarrier/pi-team-bright` directory. Use the same command if install scripts
 were disabled. Linux uses procfs and needs no native build. Probes A7 and A9
-pass on one Linux host. A full Linux Team with real Pi and Herdr has not run.
+pass on one Linux host. A full Linux Team with real Pi and Rex has not run.
 
 A missing helper returns `generation_helper_missing` attention with `ask_human`
 and this build command. Plain `/reload` in the same bound Pi process remains
@@ -403,7 +439,7 @@ Team, Worker, and model-role settings.
 It must be greater than `0.1` and less than `1.0`; the default is `0.6`.
 `team_create.pane_layout` takes precedence over trusted project settings, then
 global settings, then `{ "leader_share": 0.6, "worker_tiling": "linear" }`.
-Herdr supports `linear`, `adaptive`, and the read-compatible `grid` value; other
+Rex supports `linear`, `adaptive`, and the read-compatible `grid` value; other
 pane backends support `linear` only. Adaptive placement uses
 `columns_per_row: 2` when omitted and the fixed minimum of 20 columns by 5 rows.
 Set optional `worker_limit` in `pane_layout` to cap current registered Workers;
